@@ -1430,8 +1430,7 @@ Vstup: "${text || 'Viz přiložená fotografie'}"`;
           tips.push(`• Tip na další jídlo: ${remProt > 45 ? '200 g kuřecích prsou s rýží nebo' : ''} 250 g nízkotučného tvarohu s odměrkou proteinu (+54 g bílkovin, ~285 kcal).`);
         }
         tips.push(`• Pitný režim: ${day.water.toFixed(2)} l čisté vody.`);
-        document.getElementById('coachText').textContent = tips.join('
-');
+        document.getElementById('coachText').textContent = tips.join('\n');
         document.getElementById('coachBox').classList.remove('hidden');
         return;
       }
@@ -1441,8 +1440,7 @@ Vstup: "${text || 'Viz přiložená fotografie'}"`;
       btn.innerHTML = '<span>⏳</span> Analyzuji...';
       try {
         const mealsText = day.meals.length
-          ? day.meals.map(m => `- ${m.name} (${m.portionEstimate}): ${m.kcal} kcal, B: ${m.protein} g`).join('
-')
+          ? day.meals.map(m => `- ${m.name} (${m.portionEstimate}): ${m.kcal} kcal, B: ${m.protein} g`).join('\n')
           : 'Zatím žádná zapsaná jídla.';
 
         const prompt = `Jsi stručný, věcný český fitness a nutriční kouč. Uživatel (19 let, 191 cm, cíl 90 kg při 15 % tuku, udržení 37,6 kg svalů, pije jen čistou vodu) má dnešní cíl ${s.targetCal} kcal a ${s.targetProt} g bílkovin.
@@ -1497,8 +1495,7 @@ Zhodnoť ve 3–4 odrážkách a navrhni konkrétní další jídlo.`;
           `• Průměr za zapsané dny (${daysActive}/7): ${avgK} kcal/den (cíl ${s.targetCal}), ${avgP} g bílkovin/den (cíl ${s.targetProt} g), ${avgW} l vody`,
           `• Jednotlivé dny:`,
           ...(dayLines.length ? dayLines : ['  - zatím bez záznamů'])
-        ].join('
-');
+        ].join('\n');
       } else {
         const key = getDateKey(selectedOffset);
         const day = await getDayRecord(key);
@@ -1516,8 +1513,7 @@ Zhodnoť ve 3–4 odrážkách a navrhni konkrétní další jídlo.`;
           `• Čistá voda: ${day.water} l`,
           `• Jídla:`,
           ...(day.meals.length ? day.meals.map(m => `  - ${m.name} (${m.portionEstimate}) -> ${m.kcal} kcal, ${m.protein} g B`) : ['  - zatím bez záznamu'])
-        ].join('
-');
+        ].join('\n');
       }
 
       navigator.clipboard.writeText(outputText).then(() => {
