@@ -1,0 +1,2261 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1120" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>NutriKouč Pro</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    body {
+      background-color: #0b1120;
+      color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: calc(88px + env(safe-area-inset-bottom));
+      overscroll-behavior-y: contain;
+      user-select: none;
+    }
+    input, textarea, select {
+      user-select: text;
+      font-size: 16px !important; /* prevents iOS/Android auto-zoom on focus */
+    }
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: rgba(15, 23, 42, 0.94);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-top: 1px solid rgba(148, 163, 184, 0.16);
+      padding-bottom: env(safe-area-inset-bottom);
+      z-index: 40;
+    }
+    .bnav-item {
+      transition: all 0.15s ease;
+    }
+    .bnav-item.active {
+      color: #34d399;
+    }
+    .bnav-item.active .bnav-pill {
+      background: rgba(16, 185, 129, 0.18);
+      border-color: rgba(16, 185, 129, 0.4);
+    }
+    .glass {
+      background: rgba(30, 41, 59, 0.8);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    .tab-active {
+      background: rgba(16, 185, 129, 0.18);
+      color: #34d399;
+      border-color: rgba(16, 185, 129, 0.45);
+    }
+  </style>
+</head>
+<body class="min-h-screen">
+  <div class="max-w-lg mx-auto px-4 pt-5">
+    <!-- Header -->
+    <header class="flex items-center justify-between mb-4">
+      <div>
+        <h1 class="text-xl font-bold tracking-tight text-white flex items-center gap-2">
+          <span>🥗</span> AI Nutriční Kouč <span class="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">PRO v4</span>
+        </h1>
+        <p class="text-xs text-slate-400">Cíl: 90,0 kg • 15,0 % tuku • Udržet 37,6 kg svalů</p>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button id="accountBadgeBtn" onclick="openAuthModal()" class="px-2.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-xs font-semibold text-emerald-300 border border-emerald-500/35 flex items-center gap-1">
+          <span>👤</span> <span id="accountBadgeText">Přihlásit</span>
+        </button>
+        <button onclick="openSettings()" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700" title="Nastavení">
+          ⚙️
+        </button>
+      </div>
+    </header>
+
+
+
+    <!-- Info Banner -->
+    <div id="apiWarning" class="hidden mb-4 p-3 rounded-2xl bg-sky-500/15 border border-sky-500/35 text-sky-200 text-xs">
+      <div class="font-semibold mb-0.5">⚡ Lokální algoritmus & vlastní jídla jsou aktivní</div>
+      <p class="text-[11px] text-sky-100/80 mb-2">Aplikace rozpoznává jídla offline a učí se tvoje vlastní položky. Pro focení jídel přes Gemini můžeš v nastavení volitelně vložit API klíč.</p>
+      <button onclick="openSettings()" class="px-2.5 py-1 bg-sky-500/30 hover:bg-sky-500/40 text-sky-100 font-semibold rounded-lg border border-sky-400/30">Volitelně přidat Gemini API</button>
+    </div>
+
+    <!-- ==================== TAB 1: DIARY ==================== -->
+    <div id="viewDiary">
+      <!-- Date Selector -->
+      <div class="flex items-center justify-between glass rounded-2xl p-2.5 mb-4">
+        <button onclick="changeDay(-1)" class="p-2 rounded-xl hover:bg-slate-700/60 text-slate-300">◀</button>
+        <div class="text-center">
+          <div id="currentDateLabel" class="text-sm font-semibold text-white">Dnes</div>
+          <div id="currentDateSub" class="text-[11px] text-slate-400"></div>
+        </div>
+        <button onclick="changeDay(1)" class="p-2 rounded-xl hover:bg-slate-700/60 text-slate-300">▶</button>
+      </div>
+
+      <!-- Progress Cards -->
+      <div class="grid grid-cols-2 gap-3 mb-4">
+        <div class="glass rounded-2xl p-3.5">
+          <div class="flex justify-between items-baseline mb-1">
+            <span class="text-xs text-slate-400">Kalorie</span>
+            <span id="calPercent" class="text-xs font-semibold text-emerald-400">0 %</span>
+          </div>
+          <div class="text-lg font-bold text-white">
+            <span id="calConsumed">0</span> <span class="text-xs font-normal text-slate-400">/ <span id="calTarget">2400</span> kcal</span>
+          </div>
+          <div class="w-full bg-slate-800 h-2 rounded-full mt-2 overflow-hidden">
+            <div id="calBar" class="bg-emerald-500 h-full rounded-full transition-all" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div class="glass rounded-2xl p-3.5 border-sky-500/30">
+          <div class="flex justify-between items-baseline mb-1">
+            <span class="text-xs text-sky-300 font-medium">Bílkoviny (priorita)</span>
+            <span id="protPercent" class="text-xs font-semibold text-sky-400">0 %</span>
+          </div>
+          <div class="text-lg font-bold text-white">
+            <span id="protConsumed">0</span> <span class="text-xs font-normal text-slate-400">/ <span id="protTarget">180</span> g</span>
+          </div>
+          <div class="w-full bg-slate-800 h-2 rounded-full mt-2 overflow-hidden">
+            <div id="protBar" class="bg-sky-500 h-full rounded-full transition-all" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Carbs, Fats & Water -->
+      <div class="grid grid-cols-3 gap-2.5 mb-4">
+        <div class="glass rounded-2xl p-3 text-center">
+          <div class="text-[11px] text-slate-400">Sacharidy</div>
+          <div class="text-sm font-bold text-white mt-0.5"><span id="carbConsumed">0</span> g</div>
+        </div>
+        <div class="glass rounded-2xl p-3 text-center">
+          <div class="text-[11px] text-slate-400">Tuky</div>
+          <div class="text-sm font-bold text-white mt-0.5"><span id="fatConsumed">0</span> g</div>
+        </div>
+        <div class="glass rounded-2xl p-3 text-center">
+          <div class="text-[11px] text-cyan-300">💧 Čistá voda</div>
+          <div class="text-sm font-bold text-white mt-0.5"><span id="waterConsumed">0.0</span> l</div>
+          <div class="flex justify-center gap-1.5 mt-1.5">
+            <button onclick="addWater(-0.25)" class="px-2 py-0.5 rounded bg-slate-800 text-xs text-slate-300">-0.25</button>
+            <button onclick="addWater(0.25)" class="px-2 py-0.5 rounded bg-cyan-600/30 text-xs text-cyan-200 border border-cyan-500/30">+0.25</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Saved Favorites / Quick Templates Bar -->
+      <div class="mb-4">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">⭐ Oblíbená & vlastní jídla</span>
+          <button onclick="openCustomFoodModal()" class="text-[11px] text-emerald-400 hover:underline">+ Nové vlastní jídlo</button>
+        </div>
+        <div id="favoritesBar" class="flex gap-2 overflow-x-auto pb-1.5"></div>
+      </div>
+
+      <!-- Add Meal Form with Live Recognition Preview -->
+      <div class="glass rounded-2xl p-4 mb-4">
+        <div class="flex items-center justify-between mb-2">
+          <label class="text-xs font-medium text-slate-300">Napiš nebo vyfoť jídlo</label>
+          <span id="engineTag" class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">⚡ Lokální algoritmus</span>
+        </div>
+        <textarea id="mealInput" oninput="handleLivePreview()" rows="2" placeholder="Např. 2 celozrnné kaiserky se šunkou a eidamem, půl kila kuřecího na oleji s rýží, tvaroh s odměrkou proteinu..." class="w-full rounded-xl bg-slate-900/90 border border-slate-700 p-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"></textarea>
+
+        <!-- Live Algorithm Recognition Box -->
+        <div id="liveAlgoBox" class="hidden mt-2.5 p-3 rounded-xl bg-slate-900/95 border border-emerald-500/30 text-xs">
+          <div class="flex items-center justify-between mb-1">
+            <span class="font-semibold text-emerald-300" id="liveAlgoTitle">Rozpoznáno:</span>
+            <span class="text-[10px] text-slate-400" id="liveAlgoConfidence"></span>
+          </div>
+          <div class="text-[11px] text-slate-300 mb-1.5" id="liveAlgoPortion"></div>
+          <div class="flex gap-3 text-[11px] font-semibold">
+            <span class="text-emerald-400" id="liveAlgoKcal">0 kcal</span>
+            <span class="text-sky-400" id="liveAlgoProt">B: 0 g</span>
+            <span class="text-slate-300" id="liveAlgoCarb">S: 0 g</span>
+            <span class="text-amber-300" id="liveAlgoFat">T: 0 g</span>
+          </div>
+        </div>
+
+        <div id="photoPreviewWrap" class="hidden mt-2 relative inline-block">
+          <img id="photoPreview" class="h-20 rounded-xl border border-slate-700 object-cover" />
+          <button onclick="clearPhoto()" class="absolute -top-2 -right-2 bg-rose-600 text-white rounded-full w-5 h-5 text-xs flex items-center justify-center">✕</button>
+        </div>
+
+        <div class="flex items-center gap-2 mt-3">
+          <label class="cursor-pointer px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700 flex items-center gap-1.5">
+            <span>📷</span> Fotka
+            <input type="file" id="mealPhoto" accept="image/*" capture="environment" class="hidden" onchange="handlePhoto(event)" />
+          </label>
+          <button id="analyzeBtn" onclick="analyzeMeal()" class="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-sm font-semibold text-white transition flex items-center justify-center gap-2">
+            <span>✨</span> Vyhodnotit & zapsat
+          </button>
+        </div>
+        <div id="statusMsg" class="hidden mt-2 text-xs text-emerald-300"></div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="grid grid-cols-3 gap-2 mb-5">
+        <button onclick="evaluateDay()" id="evalBtn" class="py-2.5 px-2 rounded-xl bg-indigo-600/30 hover:bg-indigo-600/40 border border-indigo-500/40 text-[11px] font-semibold text-indigo-200 flex items-center justify-center gap-1">
+          <span>🧠</span> Zhodnotit den
+        </button>
+        <button onclick="copySummaryForChat('day')" class="py-2.5 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-200 flex items-center justify-center gap-1">
+          <span>📋</span> Kopírovat den
+        </button>
+        <button onclick="copySummaryForChat('week')" class="py-2.5 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-emerald-300 flex items-center justify-center gap-1">
+          <span>📆</span> Kopírovat 7 dní
+        </button>
+      </div>
+
+      <!-- AI Coach Advice Box -->
+      <div id="coachBox" class="hidden glass rounded-2xl p-4 mb-5 border-indigo-500/40">
+        <div class="flex justify-between items-center mb-1.5">
+          <span class="text-xs font-bold text-indigo-300">Doporučení kouče</span>
+          <button onclick="document.getElementById('coachBox').classList.add('hidden')" class="text-xs text-slate-400">✕</button>
+        </div>
+        <div id="coachText" class="text-xs text-slate-200 leading-relaxed whitespace-pre-line"></div>
+      </div>
+
+      <!-- Meals List -->
+      <div>
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Zapsaná jídla (klepni ✏️ pro úpravu)</h2>
+          <button onclick="copyYesterdayMeals()" class="text-[11px] text-sky-400 hover:underline">↻ Zopakovat včerejšek</button>
+        </div>
+        <div id="mealsList" class="space-y-2.5"></div>
+      </div>
+    </div>
+
+    <!-- ==================== TAB 2: STATS & CHARTS ==================== -->
+    <div id="viewStats" class="hidden space-y-5">
+      <!-- Body Composition Input (Samsung Health) -->
+      <div class="glass rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-bold text-white flex items-center gap-1.5"><span>⚖️</span> Zapsat měření těla (Samsung Health)</h2>
+          <span class="text-[11px] text-slate-400" id="bodyDateLabel"></span>
+        </div>
+        <div class="grid grid-cols-3 gap-2.5 mb-3">
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">Váha (kg)</label>
+            <input type="number" step="0.1" id="inputWeight" placeholder="93.7" class="w-full rounded-xl bg-slate-900 border border-slate-700 p-2 text-sm text-white" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">Tuk (%)</label>
+            <input type="number" step="0.1" id="inputBodyFat" placeholder="25.8" class="w-full rounded-xl bg-slate-900 border border-slate-700 p-2 text-sm text-white" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">Svaly (kg)</label>
+            <input type="number" step="0.1" id="inputMuscle" placeholder="37.6" class="w-full rounded-xl bg-slate-900 border border-slate-700 p-2 text-sm text-white" />
+          </div>
+        </div>
+        <button onclick="saveBodyMetric()" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white transition">
+          + Uložit měření do databáze
+        </button>
+      </div>
+
+      <!-- KPI Summary Cards -->
+      <div class="grid grid-cols-3 gap-2.5">
+        <div class="glass rounded-2xl p-3 text-center">
+          <div class="text-[11px] text-slate-400">Aktuální váha</div>
+          <div class="text-base font-bold text-white mt-0.5" id="kpiWeight">93.7 kg</div>
+          <div class="text-[10px] text-emerald-400" id="kpiWeightDiff">Cíl: 90.0 kg</div>
+        </div>
+        <div class="glass rounded-2xl p-3 text-center">
+          <div class="text-[11px] text-slate-400">Tělesný tuk</div>
+          <div class="text-base font-bold text-amber-400 mt-0.5" id="kpiFat">25.8 %</div>
+          <div class="text-[10px] text-slate-400" id="kpiFatKg">24.2 kg tuku</div>
+        </div>
+        <div class="glass rounded-2xl p-3 text-center">
+          <div class="text-[11px] text-slate-400">Průměr 7 dní</div>
+          <div class="text-base font-bold text-sky-400 mt-0.5" id="kpiAvgKcal">0 kcal</div>
+          <div class="text-[10px] text-sky-300" id="kpiAvgProt">0 g bílkovin</div>
+        </div>
+      </div>
+
+      <!-- Chart 1: Body Composition -->
+      <div class="glass rounded-2xl p-4">
+        <div class="flex justify-between items-center mb-2">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300">Vývoj složení těla vs. Cíl (90 kg / 15 %)</h3>
+        </div>
+        <div class="relative h-56">
+          <canvas id="bodyChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Chart 2: Calories & Protein History -->
+      <div class="glass rounded-2xl p-4">
+        <div class="flex justify-between items-center mb-2">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300">Kalorie & Bílkoviny</h3>
+          <select id="chartRange" onchange="renderCharts()" class="bg-slate-900 border border-slate-700 rounded-lg text-[11px] text-slate-200 px-2 py-1">
+            <option value="7">Posledních 7 dní</option>
+            <option value="14">Posledních 14 dní</option>
+            <option value="30">Posledních 30 dní</option>
+          </select>
+        </div>
+        <div class="relative h-56">
+          <canvas id="nutritionChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Body History Table -->
+      <div class="glass rounded-2xl p-4">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2.5">Historie měření</h3>
+        <div id="bodyHistoryList" class="space-y-2 text-xs"></div>
+      </div>
+    </div>
+
+    <!-- ==================== TAB 3: FRIENDS COMPARISON ==================== -->
+    <div id="viewCompare" class="hidden space-y-4">
+      <!-- Group & Nickname Card -->
+      <div class="glass rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 class="text-sm font-bold text-white flex items-center gap-1.5"><span>🤝</span> Sdílení & Porovnání dneška</h2>
+          <span id="compareSyncBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">Lokální + Kód</span>
+        </div>
+        <p class="text-[11px] text-slate-400 mb-3">Zadej své jméno/přístupový kód party a sdílej dnešní jídla, kalorie, bílkoviny a vodu s kamarády. Funguje okamžitě přes sdílecí kód i přes Supabase.</p>
+
+        <div class="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 mb-3 flex items-center justify-between">
+          <div class="text-xs">
+            <span class="text-slate-400">Přihlášen jako:</span>
+            <span id="compareLoggedUser" class="font-bold text-emerald-400 ml-1">Nepřihlášen</span>
+            <span id="compareLoggedEmail" class="block text-[10px] text-slate-500"></span>
+          </div>
+          <button onclick="openAuthModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-sky-300 border border-slate-700">Změnit účet</button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5 mb-3">
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">Zobrazované jméno</label>
+            <input type="text" id="myNickInput" placeholder="Např. Adam" class="w-full rounded-xl bg-slate-900 border border-slate-700 p-2 text-xs text-white" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">Kód party / skupiny</label>
+            <input type="text" id="partyCodeInput" placeholder="Např. GYM2026" class="w-full rounded-xl bg-slate-900 border border-slate-700 p-2 text-xs text-white uppercase" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="publishTodayToParty()" class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white transition flex items-center justify-center gap-1.5">
+            <span>📤</span> Odeslat dnešek do party
+          </button>
+          <button onclick="copyShareCodeOrLink()" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-sky-300 transition flex items-center justify-center gap-1.5">
+            <span>🔗</span> Zkopírovat kód / zprávu
+          </button>
+        </div>
+        <div id="compareStatusMsg" class="hidden mt-2 text-xs text-emerald-300"></div>
+      </div>
+
+      <!-- Import Friend's Shared Snapshot Card -->
+      <div class="glass rounded-2xl p-4">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">📥 Načíst dnešek od kamaráda</h3>
+        <p class="text-[11px] text-slate-400 mb-2">Pokud ti kamarád pošle svůj sdílecí kód/text (nebo používáte stejnou Supabase DB), vlož ho sem a hned se porovnáte.</p>
+        <textarea id="friendPayloadInput" rows="2" placeholder="Vlož sem sdílený kód nebo souhrn od kamaráda..." class="w-full rounded-xl bg-slate-900 border border-slate-700 p-2.5 text-xs text-white mb-2"></textarea>
+        <div class="flex gap-2">
+          <button onclick="importFriendSnapshot()" class="flex-1 py-2 px-3 rounded-xl bg-indigo-600/35 hover:bg-indigo-600/45 border border-indigo-500/40 text-xs font-semibold text-indigo-200">
+            + Přidat do porovnání
+          </button>
+          <button onclick="refreshPartyFromCloud()" class="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200">
+            ☁️ Obnovit cloud
+          </button>
+        </div>
+      </div>
+
+      <!-- Comparison Leaderboard & Chart -->
+      <div class="glass rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300">🏆 Dnešní srovnání (Kalorie & Bílkoviny)</h3>
+          <span class="text-[11px] text-slate-400" id="compareDateTag"></span>
+        </div>
+        <div class="relative h-52 mb-3">
+          <canvas id="compareChart"></canvas>
+        </div>
+        <div id="partyMembersList" class="space-y-2.5"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Logged Meal Modal -->
+  <div id="editMealModal" class="hidden fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="glass rounded-2xl max-w-md w-full p-5 border border-slate-700">
+      <h3 class="text-base font-bold text-white mb-3">✏️ Upravit zapsané jídlo</h3>
+      <input type="hidden" id="editMealId" />
+      <label class="block text-xs text-slate-300 mb-1">Název jídla</label>
+      <input type="text" id="editMealName" class="w-full rounded-xl bg-slate-900 border border-slate-700 p-2.5 text-sm text-white mb-2.5" />
+
+      <label class="block text-xs text-slate-300 mb-1">Odhad porce / poznámka</label>
+      <input type="text" id="editMealPortion" class="w-full rounded-xl bg-slate-900 border border-slate-700 p-2.5 text-xs text-white mb-3" />
+
+      <div class="grid grid-cols-4 gap-2 mb-4">
+        <div>
+          <label class="block text-[11px] text-emerald-400 mb-1">Kcal</label>
+          <input type="number" id="editMealKcal" class="w-full rounded-xl bg-slate-900 border border-slate-700 p-2 text-sm text-white" />
+        </div>
+        <div>
+          <label class="block text-[11px] text-sky-400 mb-1">Bílkoviny (g)</label>
+          <input type="number" id="editMealProt" class="w-full rounded-xl bg-slate-900 border border-slate-700 p-2 text-sm text-white" />
+        </div>
+        <div>
+          <label class="block text-[11px] text-slate-300 mb-1">Sacharidy (g)</label>
+          <input type="number" id="editMealCarb" class="w-full rounded-xl bg-slate-900 border border-slate-700 p-2 text-sm text-white" />
+        </div>
+        <div>
+          <label class="block text-[11px] text-amber-300 mb-1">Tuky (g)</label>
+          <input type="number" id="editMealFat" class="w-full rounded-xl bg-slate-900 border border-slate-700 p-2 text-sm text-white" />
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between">
+        <button onclick="saveEditedMealAsFavorite()" class="px-3 py-2 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-semibold">⭐ Uložit do oblíbených</button>
+        <div class="flex gap-2">
+          <button onclick="closeEditMealModal()" class="px-3.5 py-2 rounded-xl bg-slate-800 text-xs text-slate-300">Zrušit</button>
+          <button onclick="saveEditedMeal()" class="px-4 py-2 rounded-xl bg-emerald-600 text-xs font-semibold text-white">Uložit</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Food / Favorite Modal -->
+  <div id="customFoodModal" class="hidden fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="glass rounded-2xl max-w-md w-full p-5 border border-slate-700">
+      <h3 class="text-base font-bold text-white mb-2">⭐ Přidat vlastní jídlo / šablonu</h3>
+      <p class="text-xs text-slate-400 mb-3">Uloží se do rychlých tlačítek i do slovníku lokálního algoritmu.</p>
+
+      <label class="block text-xs text-slate-300 mb-1">Název jídla (např. Svačina kaiserky)</label>
+      <input type="text" id="cfName" placeholder="Tvaroh + vanilkový protein" class="w-full rounded-xl bg-slate-900 border border-slate-700 p-2.5 text-sm text-white mb-2.5" />
+
+      <label class="block text-xs text-slate-300 mb-1">Běžná porce (např. 250 g tvarohu + 30 g proteinu)</label>
+      <input type="text" id="cfPortion" placeholder="280 g celkem" class="w-full rounded-xl bg-slate-900 border border-slate-700 p-2.5 text-xs text-white mb-3" />
+
+      <div class="grid grid-cols-4 gap-2 mb-4">
+        <div>
+          <label class="block text-[11px] text-emerald-400 mb-1">Kcal</label>
+          <input type="number" id="cfKcal" placeholder="285" class="w-full rounded-xl bg-slate-900 border border-slate-700 p-2 text-sm text-white" />
+        </div>
+        <div>
+          <label class="block text-[11px] text-sky-400 mb-1">Bílkoviny</label>
+          <input type="number" id="cfProt" placeholder="54" class="w-full rounded-xl bg-slate-900 border border-slate-700 p-2 text-sm text-white" />
+        </div>
+        <div>
+          <label class="block text-[11px] text-slate-300 mb-1">Sacharidy</label>
+          <input type="number" id="cfCarb" placeholder="12" class="w-full rounded-xl bg-slate-900 border border-slate-700 p-2 text-sm text-white" />
+        </div>
+        <div>
+          <label class="block text-[11px] text-amber-300 mb-1">Tuky</label>
+          <input type="number" id="cfFat" placeholder="3" class="w-full rounded-xl bg-slate-900 border border-slate-700 p-2 text-sm text-white" />
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2">
+        <button onclick="document.getElementById('customFoodModal').classList.add('hidden')" class="px-4 py-2 rounded-xl bg-slate-800 text-xs text-slate-300">Zrušit</button>
+        <button onclick="saveCustomFood()" class="px-4 py-2 rounded-xl bg-emerald-600 text-xs font-semibold text-white">Uložit šablonu</button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- Auth Modal (Account Creation & Login) -->
+  <div id="authModal" class="hidden fixed inset-0 bg-slate-950/90 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="glass rounded-2xl max-w-md w-full p-5 border border-slate-700 my-8">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-base font-bold text-white flex items-center gap-2"><span>🔐</span> Účet & Přihlášení</h3>
+        <button onclick="closeAuthModal()" class="text-slate-400 hover:text-white text-sm">✕</button>
+      </div>
+
+      <!-- Logged-in Active Session Box -->
+      <div id="authActiveSessionBox" class="hidden mb-4 p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35">
+        <div class="flex items-center justify-between">
+          <div>
+            <div class="text-xs font-bold text-emerald-300">✅ Jsi přihlášený</div>
+            <div class="text-sm font-semibold text-white mt-0.5" id="sessionUserName"></div>
+            <div class="text-[11px] text-slate-300" id="sessionUserEmail"></div>
+          </div>
+          <button onclick="logoutAccount()" class="px-3 py-1.5 rounded-lg bg-rose-600/80 hover:bg-rose-600 text-xs font-semibold text-white">Odhlásit se</button>
+        </div>
+        <div id="sessionMailNotice" class="mt-2 text-[11px] text-emerald-200/90"></div>
+      </div>
+
+      <!-- Auth Mode Switch -->
+      <div class="grid grid-cols-2 gap-2 mb-3">
+        <button id="authSubTabRegister" onclick="switchAuthMode('register')" class="tab-active py-2 rounded-xl border border-slate-700 text-xs font-semibold">Založit účet</button>
+        <button id="authSubTabLogin" onclick="switchAuthMode('login')" class="py-2 rounded-xl bg-slate-800/70 border border-slate-700 text-xs font-semibold text-slate-300">Přihlásit se</button>
+      </div>
+
+      <div class="space-y-2.5 mb-4">
+        <div id="authNameWrap">
+          <label class="block text-xs text-slate-300 mb-1">Tvé jméno (uvidí ho kamarádi v partě)</label>
+          <input type="text" id="authNameInput" placeholder="Např. Adam" class="w-full rounded-xl bg-slate-900 border border-slate-700 p-2.5 text-sm text-white" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-300 mb-1">E-mail (sem přijde potvrzení o přihlášení)</label>
+          <input type="email" id="authEmailInput" placeholder="tvuj@email.cz" class="w-full rounded-xl bg-slate-900 border border-slate-700 p-2.5 text-sm text-white" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-300 mb-1">Heslo (min. 6 znaků)</label>
+          <input type="password" id="authPassInput" placeholder="••••••••" class="w-full rounded-xl bg-slate-900 border border-slate-700 p-2.5 text-sm text-white" />
+        </div>
+      </div>
+
+      <button id="authSubmitBtn" onclick="submitAuthForm()" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-sm font-semibold text-white transition">
+        Založit účet & odeslat potvrzení
+      </button>
+      <div id="authFeedbackMsg" class="hidden mt-3 p-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-200 leading-relaxed"></div>
+    </div>
+  </div>
+
+  <!-- Settings & Database Modal -->
+  <div id="settingsModal" class="hidden fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="glass rounded-2xl max-w-md w-full p-5 border border-slate-700 my-8">
+      <h3 class="text-base font-bold text-white mb-3">⚙️ Nastavení, Cíle & Databáze</h3>
+
+      <label class="block text-xs font-semibold text-slate-300 mb-1">1. Režim rozpoznávání jídel</label>
+      <select id="aiModeInput" class="w-full rounded-xl bg-slate-900 border border-slate-700 p-2.5 text-xs text-white mb-3">
+        <option value="hybrid">Hybridní (Lokální algoritmus + Gemini API když je zadané)</option>
+        <option value="local">Pouze lokální algoritmus (100% offline, bez API klíče)</option>
+        <option value="gemini">Primárně Gemini API (s lokální zálohou offline)</option>
+      </select>
+
+      <label class="block text-xs font-semibold text-slate-300 mb-1">2. Gemini API klíč (volitelné, pro fotky a složitá jídla)</label>
+      <input type="password" id="apiKeyInput" placeholder="AIzaSy..." class="w-full rounded-xl bg-slate-900 border border-slate-700 p-2.5 text-xs text-white mb-3" />
+
+      <label class="block text-xs font-semibold text-slate-300 mb-1">3. Denní nutriční cíle</label>
+      <div class="grid grid-cols-2 gap-3 mb-4">
+        <div>
+          <span class="block text-[11px] text-slate-400 mb-1">Kalorie (kcal)</span>
+          <input type="number" id="targetCalInput" class="w-full rounded-xl bg-slate-900 border border-slate-700 p-2 text-sm text-white" />
+        </div>
+        <div>
+          <span class="block text-[11px] text-slate-400 mb-1">Bílkoviny (g)</span>
+          <input type="number" id="targetProtInput" class="w-full rounded-xl bg-slate-900 border border-slate-700 p-2 text-sm text-white" />
+        </div>
+      </div>
+
+      <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 mb-4">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-xs font-semibold text-emerald-400">4. Cloud & Účty (Supabase Auth + DB)</span>
+          <button onclick="showSqlHelp()" class="text-[11px] underline text-sky-400">SQL tabulky</button>
+        </div>
+        <p class="text-[10px] text-slate-400 mb-2">Po zadání Supabase URL a anon klíče se účty registrují přes Supabase Auth a na e-mail odchází potvrzení o registraci/přihlášení.</p>
+        <input type="text" id="sbUrlInput" placeholder="https://xyz.supabase.co" class="w-full rounded-lg bg-slate-950 border border-slate-700 p-2 text-xs text-white mb-2" />
+        <input type="password" id="sbKeyInput" placeholder="Supabase anon public key" class="w-full rounded-lg bg-slate-950 border border-slate-700 p-2 text-xs text-white mb-2" />
+
+        <div class="text-[11px] font-semibold text-sky-300 mt-2 mb-1">Volitelně: E-mail při každém přihlášení (EmailJS)</div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <input type="text" id="ejsServiceInput" placeholder="Service ID" class="rounded-lg bg-slate-950 border border-slate-700 p-1.5 text-[11px] text-white" />
+          <input type="text" id="ejsTemplateInput" placeholder="Template ID" class="rounded-lg bg-slate-950 border border-slate-700 p-1.5 text-[11px] text-white" />
+          <input type="text" id="ejsPublicInput" placeholder="Public Key" class="rounded-lg bg-slate-950 border border-slate-700 p-1.5 text-[11px] text-white" />
+        </div>
+      </div>
+
+      <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 mb-4">
+        <div class="text-xs font-semibold text-slate-200 mb-2">5. Záloha databáze do souboru (.json)</div>
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="exportDatabase()" class="py-2 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700">⬇️ Exportovat zálohu</button>
+          <label class="cursor-pointer py-2 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700 text-center">
+            ⬆️ Obnovit ze souboru
+            <input type="file" accept=".json" class="hidden" onchange="importDatabase(event)" />
+          </label>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2">
+        <button onclick="closeSettings()" class="px-4 py-2 rounded-xl bg-slate-800 text-xs text-slate-300">Zrušit</button>
+        <button onclick="saveSettings()" class="px-4 py-2 rounded-xl bg-emerald-600 text-xs font-semibold text-white">Uložit nastavení</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SQL Help Modal -->
+  <div id="sqlModal" class="hidden fixed inset-0 bg-slate-950/90 z-50 flex items-center justify-center p-4">
+    <div class="glass rounded-2xl max-w-md w-full p-5 border border-slate-700">
+      <h3 class="text-sm font-bold text-white mb-2">SQL skript pro Supabase (PostgreSQL)</h3>
+      <pre class="bg-slate-950 p-3 rounded-xl text-[10px] text-emerald-300 overflow-x-auto border border-slate-800 mb-3">create table if not exists daily_logs (
+  date_key text primary key,
+  meals jsonb not null default '[]'::jsonb,
+  water numeric not null default 0,
+  updated_at timestamptz default now()
+);
+
+create table if not exists body_metrics (
+  date_key text primary key,
+  weight numeric not null,
+  body_fat numeric not null,
+  muscle numeric not null,
+  updated_at timestamptz default now()
+);
+
+alter table daily_logs disable row level security;
+alter table body_metrics disable row level security;
+
+create table if not exists party_shares (
+  id text primary key,
+  party_code text not null,
+  nick text not null,
+  date_key text not null,
+  kcal integer not null default 0,
+  protein integer not null default 0,
+  carbs integer not null default 0,
+  fat integer not null default 0,
+  water numeric not null default 0,
+  meals jsonb not null default '[]'::jsonb,
+  updated_at timestamptz default now()
+);
+
+alter table party_shares disable row level security;</pre>
+      <button onclick="document.getElementById('sqlModal').classList.add('hidden')" class="w-full py-2 rounded-xl bg-emerald-600 text-xs font-semibold text-white">Rozumím</button>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. ROZŠÍŘENÝ LOKÁLNÍ ALGORITMUS PRO ROZPOZNÁVÁNÍ JÍDEL, GRAMÁŽE A MAKER
+    // =========================================================================
+    const FOOD_KNOWLEDGE_BASE = [
+      // Maso & ryby
+      { id: 'chicken', name: 'Kuřecí prsa', keys: ['kureci', 'kure', 'prsa', 'prso', 'kureciho', 'kurecim', 'kureci platek', 'kureci steak'], defaultGrams: 170, unitGrams: 150, kcal100: 115, p100: 23.5, c100: 0, f100: 2.0 },
+      { id: 'turkey', name: 'Krůtí prsa', keys: ['kruti', 'kruta', 'krutiho'], defaultGrams: 170, unitGrams: 150, kcal100: 112, p100: 24.0, c100: 0, f100: 1.5 },
+      { id: 'pork_tenderloin', name: 'Vepřová panenka / kýta', keys: ['panenka', 'panenku', 'veprove', 'veprova', 'kyta', 'kotleta'], defaultGrams: 160, unitGrams: 150, kcal100: 145, p100: 21.5, c100: 0, f100: 6.2 },
+      { id: 'beef', name: 'Hovězí maso / steak', keys: ['hovezi', 'steak', 'gulas'], defaultGrams: 170, unitGrams: 170, kcal100: 185, p100: 22.0, c100: 0, f100: 10.5 },
+      { id: 'salmon', name: 'Losos', keys: ['losos', 'lososa', 'lososem'], defaultGrams: 150, unitGrams: 150, kcal100: 208, p100: 20.0, c100: 0, f100: 13.5 },
+      { id: 'tuna', name: 'Tuňák (ve vlastní šťávě)', keys: ['tunak', 'tunaka', 'tunakem', 'konzerva tunaka'], defaultGrams: 130, unitGrams: 130, kcal100: 110, p100: 25.0, c100: 0, f100: 1.0 },
+      { id: 'ham', name: 'Šunka (90 %+ masa)', keys: ['sunka', 'sunku', 'sunkou', 'sunky', 'kruti sunka', 'veprova sunka'], defaultGrams: 60, unitGrams: 18, kcal100: 115, p100: 19.5, c100: 1.0, f100: 3.5 },
+
+      // Vejce & mléčné výrobky & doplňky
+      { id: 'egg', name: 'Vejce (celé)', keys: ['vejce', 'vajicko', 'vajicka', 'vajec', 'michana', 'volske oko', 'omeleta'], defaultGrams: 180, unitGrams: 60, kcal100: 145, p100: 12.6, c100: 0.7, f100: 10.0 },
+      { id: 'quark', name: 'Nízkotučný tvaroh', keys: ['tvaroh', 'tvarohu', 'tvarohem', 'vanicka tvarohu'], defaultGrams: 250, unitGrams: 250, kcal100: 68, p100: 12.2, c100: 4.0, f100: 0.5 },
+      { id: 'whey', name: 'Syrovátkový protein', keys: ['protein', 'proteinu', 'proteinem', 'odmerka', 'odmerky', 'whey'], defaultGrams: 30, unitGrams: 30, kcal100: 385, p100: 78.0, c100: 6.5, f100: 5.5 },
+      { id: 'skyr', name: 'Skyr / Řecký jogurt 0%', keys: ['skyr', 'recky jogurt', 'jogurt'], defaultGrams: 150, unitGrams: 150, kcal100: 62, p100: 11.0, c100: 4.0, f100: 0.2 },
+      { id: 'cottage', name: 'Cottage cheese', keys: ['cottage', 'kotydz'], defaultGrams: 180, unitGrams: 180, kcal100: 98, p100: 11.5, c100: 3.2, f100: 4.2 },
+      { id: 'edam', name: 'Sýr Eidam 30 %', keys: ['eidam', 'eidamem', 'eidamu', 'syr', 'syrem', 'gouda', 'platkovy syr'], defaultGrams: 50, unitGrams: 20, kcal100: 265, p100: 27.0, c100: 1.5, f100: 16.5 },
+      { id: 'mozzarella', name: 'Mozzarella', keys: ['mozzarella', 'mozzarellou'], defaultGrams: 125, unitGrams: 125, kcal100: 240, p100: 18.5, c100: 1.0, f100: 18.0 },
+      { id: 'milk', name: 'Polotučné mléko', keys: ['mleko', 'mleka', 'mlekem'], defaultGrams: 250, unitGrams: 250, kcal100: 47, p100: 3.3, c100: 4.8, f100: 1.5 },
+
+      // Pečivo & přílohy
+      { id: 'kaiserka', name: 'Celozrnná kaiserka', keys: ['kaiserka', 'kaiserky', 'kaiserek', 'kaiserku', 'houska', 'housky'], defaultGrams: 60, unitGrams: 60, kcal100: 268, p100: 9.5, c100: 47.0, f100: 4.2 },
+      { id: 'roll', name: 'Rohlík', keys: ['rohlik', 'rohliky', 'rohliku'], defaultGrams: 45, unitGrams: 45, kcal100: 295, p100: 8.8, c100: 56.0, f100: 3.2 },
+      { id: 'bread', name: 'Chléb (žitno-pšeničný)', keys: ['chleb', 'chleba', 'chlebem', 'krajic', 'krajice', 'toast', 'toasty'], defaultGrams: 80, unitGrams: 45, kcal100: 245, p100: 7.5, c100: 48.0, f100: 1.5 },
+      { id: 'rice', name: 'Vařená rýže', keys: ['ryze', 'ryzi', 'ryzou', 'jasminova', 'basmati'], defaultGrams: 200, unitGrams: 200, kcal100: 130, p100: 2.7, c100: 28.5, f100: 0.3 },
+      { id: 'potatoes', name: 'Brambory vařené / pečené', keys: ['brambor', 'brambory', 'bramborami', 'bramborova kase', 'kase'], defaultGrams: 250, unitGrams: 250, kcal100: 82, p100: 2.0, c100: 17.5, f100: 0.2 },
+      { id: 'fries', name: 'Hranolky / krokety', keys: ['hranolky', 'hranolek', 'krokety'], defaultGrams: 180, unitGrams: 180, kcal100: 275, p100: 3.5, c100: 36.0, f100: 13.0 },
+      { id: 'pasta', name: 'Vařené těstoviny', keys: ['testoviny', 'spagety', 'penne', 'kolinka', 'fusilli'], defaultGrams: 220, unitGrams: 220, kcal100: 155, p100: 5.5, c100: 30.5, f100: 0.9 },
+      { id: 'oats', name: 'Ovesné vločky', keys: ['vlocky', 'ovesne', 'ovesna kase'], defaultGrams: 70, unitGrams: 70, kcal100: 370, p100: 13.5, c100: 60.0, f100: 7.0 },
+      { id: 'dumplings', name: 'Knedlíky (houskové/bramborové)', keys: ['knedlik', 'knedliky', 'knedliku'], defaultGrams: 160, unitGrams: 35, kcal100: 235, p100: 6.5, c100: 46.0, f100: 2.0 },
+
+      // Komplexní jídla & omáčky & ovoce
+      { id: 'fried_cheese', name: 'Smažený sýr', keys: ['smazak', 'smazeny syr'], defaultGrams: 150, unitGrams: 150, kcal100: 335, p100: 17.0, c100: 18.0, f100: 21.5 },
+      { id: 'schnitzel', name: 'Smažený řízek', keys: ['rizek', 'rizky', 'rizkem'], defaultGrams: 160, unitGrams: 160, kcal100: 265, p100: 19.5, c100: 14.0, f100: 14.5 },
+      { id: 'svickova', name: 'Svíčková na smetaně', keys: ['svickova'], defaultGrams: 250, unitGrams: 250, kcal100: 145, p100: 11.0, c100: 8.5, f100: 7.5 },
+      { id: 'kebab', name: 'Kebab v tortille / box', keys: ['kebab', 'durum', 'tortilla'], defaultGrams: 420, unitGrams: 420, kcal100: 215, p100: 12.5, c100: 21.0, f100: 9.0 },
+      { id: 'burger', name: 'Hovězí burger', keys: ['burger', 'cheeseburger', 'hamburger'], defaultGrams: 300, unitGrams: 300, kcal100: 255, p100: 14.5, c100: 22.0, f100: 12.0 },
+      { id: 'pizza', name: 'Pizza', keys: ['pizza', 'pizzu', 'pizzy'], defaultGrams: 350, unitGrams: 90, kcal100: 260, p100: 11.0, c100: 32.0, f100: 9.5 },
+      { id: 'banana', name: 'Banán', keys: ['banan', 'banany', 'bananu'], defaultGrams: 120, unitGrams: 120, kcal100: 89, p100: 1.1, c100: 22.8, f100: 0.3 },
+      { id: 'apple', name: 'Jablko', keys: ['jablko', 'jablka'], defaultGrams: 150, unitGrams: 150, kcal100: 52, p100: 0.3, c100: 13.8, f100: 0.2 },
+      { id: 'peanut_butter', name: 'Arašídové máslo', keys: ['arasidove', 'burakove', 'maslo'], defaultGrams: 20, unitGrams: 15, kcal100: 595, p100: 25.0, c100: 16.0, f100: 49.0 },
+      { id: 'salad', name: 'Zeleninový salát', keys: ['salat', 'zelenina', 'zeleninou', 'rajce', 'okurka'], defaultGrams: 150, unitGrams: 150, kcal100: 25, p100: 1.2, c100: 4.5, f100: 0.3 },
+      { id: 'tartar_sauce', name: 'Tatarská omáčka / majonéza', keys: ['tatarka', 'tatarkou', 'majoneza'], defaultGrams: 40, unitGrams: 40, kcal100: 580, p100: 1.0, c100: 4.5, f100: 62.0 },
+      { id: 'ketchup', name: 'Kečup', keys: ['kecup', 'kecupem'], defaultGrams: 30, unitGrams: 30, kcal100: 105, p100: 1.2, c100: 24.0, f100: 0.2 }
+    ];
+
+    const CZECH_NUMBERS = {
+      'jeden': 1, 'jedna': 1, 'jedno': 1, 'jednu': 1,
+      'dva': 2, 'dve': 2, 'dvou': 2, 'dvema': 2,
+      'tri': 3, 'trech': 3, 'tremi': 3,
+      'ctyri': 4, 'ctyrech': 4, 'ctyrmi': 4,
+      'pet': 5, 'sest': 6, 'sedm': 7, 'osm': 8,
+      'pul': 0.5, 'pulka': 0.5, 'polovina': 0.5, 'ctvrt': 0.25, 'ctvrtka': 0.25
+    };
+
+    function normalizeCzech(str) {
+      return str
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[̀-ͯ]/g, '')
+        .replace(/[^a-z0-9.,\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function localFoodRecognitionAlgorithm(rawText, customFoods = []) {
+      const clean = normalizeCzech(rawText);
+      if (!clean) return null;
+
+      // 1. Nejprve zkontrolujeme přesnou nebo částečnou shodu ve vlastních uložených jídlech uživatele
+      for (const cf of customFoods) {
+        const normCf = normalizeCzech(cf.name);
+        if (normCf && clean.includes(normCf)) {
+          return {
+            recognized: true,
+            source: 'Vlastní šablona',
+            name: cf.name,
+            portionEstimate: cf.portion || 'vlastní porce',
+            kcal: Math.round(cf.kcal),
+            protein: Math.round(cf.protein),
+            carbs: Math.round(cf.carbs),
+            fat: Math.round(cf.fat),
+            itemsCount: 1
+          };
+        }
+      }
+
+      // 2. Rozdělíme větu na segmenty
+      const segments = clean.split(/(?:,|a|se?|k tomu|plus)/g).map(s => s.trim()).filter(Boolean);
+      const matchedItems = [];
+      const usedFoodIds = new Set();
+
+      // Příprava na oleji / másle přidá tuk navíc
+      const hasOilModifier = /(na oleji|na masle|smazene|smazeny)/.test(clean);
+
+      for (const seg of segments) {
+        for (const food of FOOD_KNOWLEDGE_BASE) {
+          if (usedFoodIds.has(food.id)) continue;
+
+          const matchedKey = food.keys.find(k => {
+            const normKey = normalizeCzech(k);
+            const regex = new RegExp(`(?:^|\s)${normKey}(?:$|\s)`, 'i');
+            return regex.test(seg);
+          });
+
+          if (matchedKey) {
+            usedFoodIds.add(food.id);
+            let grams = food.defaultGrams;
+            let basis = 'běžná porce';
+
+            // Hovorové hmotnosti ("pul kila", "ctvrt kila")
+            if (/pul\s*kil/.test(seg)) {
+              grams = 500;
+              basis = 'půl kila';
+            } else if (/ctvrt\s*kil/.test(seg)) {
+              grams = 250;
+              basis = 'čtvrt kila';
+            } else {
+              const gramMatch = seg.match(/(\d+(?:[.,]\d+)?)\s*(g|gr|gramu|ml)/);
+              const kgMatch = seg.match(/(\d+(?:[.,]\d+)?)\s*(kg|l|litr|litru)/);
+
+              if (gramMatch) {
+                grams = parseFloat(gramMatch[1].replace(',', '.'));
+                basis = 'zadaná gramáž';
+              } else if (kgMatch) {
+                grams = parseFloat(kgMatch[1].replace(',', '.')) * 1000;
+                basis = 'zadaná hmotnost';
+              } else {
+                const tokens = seg.split(' ');
+                let count = null;
+                for (const tok of tokens) {
+                  if (/^\d+(?:[.,]\d+)?$/.test(tok)) {
+                    const val = parseFloat(tok.replace(',', '.'));
+                    if (val > 0 && val <= 15) { count = val; break; }
+                  } else if (CZECH_NUMBERS[tok] !== undefined) {
+                    count = CZECH_NUMBERS[tok];
+                    break;
+                  }
+                }
+
+                if (seg.includes('velk')) {
+                  grams = Math.round(food.defaultGrams * 1.35);
+                  basis = 'větší porce';
+                } else if (seg.includes('mal')) {
+                  grams = Math.round(food.defaultGrams * 0.7);
+                  basis = 'menší porce';
+                } else if (count !== null) {
+                  grams = Math.round(count * food.unitGrams);
+                  basis = `${count} ks/porce`;
+                }
+              }
+            }
+
+            const ratio = grams / 100;
+            matchedItems.push({
+              name: food.name,
+              grams: Math.round(grams),
+              basis,
+              kcal: Math.round(food.kcal100 * ratio),
+              protein: Math.round(food.p100 * ratio * 10) / 10,
+              carbs: Math.round(food.c100 * ratio * 10) / 10,
+              fat: Math.round(food.f100 * ratio * 10) / 10
+            });
+          }
+        }
+      }
+
+      if (matchedItems.length === 0) return null;
+
+      if (hasOilModifier && !usedFoodIds.has('fried_cheese') && !usedFoodIds.has('schnitzel')) {
+        matchedItems.push({
+          name: 'Olej na přípravu',
+          grams: 10,
+          basis: 'příprava',
+          kcal: 90,
+          protein: 0,
+          carbs: 0,
+          fat: 10
+        });
+      }
+
+      const totalKcal = Math.round(matchedItems.reduce((s, i) => s + i.kcal, 0));
+      const totalProt = Math.round(matchedItems.reduce((s, i) => s + i.protein, 0));
+      const totalCarb = Math.round(matchedItems.reduce((s, i) => s + i.carbs, 0));
+      const totalFat = Math.round(matchedItems.reduce((s, i) => s + i.fat, 0));
+
+      return {
+        recognized: true,
+        source: 'Lokální algoritmus',
+        name: matchedItems.map(i => i.name).join(' + '),
+        portionEstimate: matchedItems.map(i => `${i.grams} g ${i.name.toLowerCase()} (${i.basis})`).join(', '),
+        kcal: totalKcal,
+        protein: totalProt,
+        carbs: totalCarb,
+        fat: totalFat,
+        itemsCount: matchedItems.length
+      };
+    }
+
+    // =========================================================================
+    // 2. INDEXEDDB + CLOUD ENGINE
+    // =========================================================================
+    const DB_NAME = 'NutriKoucProDB_v4';
+    const DB_VERSION = 1;
+    const SETTINGS_KEY = 'ai_nutricni_kouc_settings_v4';
+
+    let db = null;
+    let selectedOffset = 0;
+    let photoBase64 = null;
+    let photoMimeType = null;
+    let bodyChartInstance = null;
+    let nutritionChartInstance = null;
+    let cachedCustomFoods = [];
+
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = (e) => {
+          const database = e.target.result;
+          if (!database.objectStoreNames.contains('daily_logs')) {
+            database.createObjectStore('daily_logs', { keyPath: 'dateKey' });
+          }
+          if (!database.objectStoreNames.contains('body_metrics')) {
+            database.createObjectStore('body_metrics', { keyPath: 'dateKey' });
+          }
+          if (!database.objectStoreNames.contains('custom_foods')) {
+            database.createObjectStore('custom_foods', { keyPath: 'id' });
+          }
+          if (!database.objectStoreNames.contains('party_members')) {
+            database.createObjectStore('party_members', { keyPath: 'id' });
+          }
+        };
+        req.onsuccess = (e) => { db = e.target.result; resolve(db); };
+        req.onerror = (e) => reject(e.target.error);
+      });
+    }
+
+    function dbGet(storeName, key) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readonly');
+        const req = tx.objectStore(storeName).get(key);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function dbGetAll(storeName) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readonly');
+        const req = tx.objectStore(storeName).getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function dbPut(storeName, value) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readwrite');
+        const req = tx.objectStore(storeName).put(value);
+        req.onsuccess = () => resolve(true);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function dbDelete(storeName, key) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readwrite');
+        const req = tx.objectStore(storeName).delete(key);
+        req.onsuccess = () => resolve(true);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function seedInitialData() {
+      const metrics = await dbGetAll('body_metrics');
+      if (metrics.length === 0) {
+        await dbPut('body_metrics', { dateKey: '2026-12-08', weight: 93.7, bodyFat: 25.8, muscle: 37.6 });
+      }
+      const foods = await dbGetAll('custom_foods');
+      if (foods.length === 0) {
+        const defaults = [
+          { id: 1, name: '2 kaiserky se šunkou a eidamem', portion: '120 g kaiserky, 60 g šunka, 40 g eidam', kcal: 495, protein: 34, carbs: 58, fat: 14 },
+          { id: 2, name: 'Tvaroh + odměrka proteinu', portion: '250 g nízkotučný tvaroh + 30 g protein', kcal: 285, protein: 54, carbs: 12, fat: 3 },
+          { id: 3, name: 'Kuřecí prsa s rýží', portion: '200 g kuřecí prsa + 200 g vařená rýže', kcal: 490, protein: 52, carbs: 57, fat: 5 }
+        ];
+        for (const item of defaults) await dbPut('custom_foods', item);
+      }
+      cachedCustomFoods = await dbGetAll('custom_foods');
+    }
+
+    async function syncToSupabase(table, payload) {
+      const s = getSettings();
+      if (!s.sbUrl || !s.sbKey) return;
+      const badge = document.getElementById('dbBadge') || {};
+      try {
+        badge.textContent = '☁️ Synchronizuji...';
+        const url = `${s.sbUrl.replace(/\/$/, '')}/rest/v1/${table}`;
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'apikey': s.sbKey,
+            'Authorization': `Bearer ${s.sbKey}`,
+            'Content-Type': 'application/json',
+            'Prefer': 'resolution=merge-duplicates'
+          },
+          body: JSON.stringify(payload)
+        });
+        badge.textContent = res.ok ? '☁️ Cloud OK' : '⚠️ Cloud chyba';
+      } catch (_) {
+        badge.textContent = '💾 Offline DB';
+      }
+    }
+
+    function getDateKey(offset = 0) {
+      const d = new Date();
+      d.setDate(d.getDate() + offset);
+      return d.toISOString().split('T')[0];
+    }
+
+    function getSettings() {
+      const raw = localStorage.getItem(SETTINGS_KEY);
+      return raw ? JSON.parse(raw) : { aiMode: 'hybrid', apiKey: '', targetCal: 2400, targetProt: 180, sbUrl: '', sbKey: '' };
+    }
+
+    function updateBadges() {
+      const s = getSettings();
+      const user = getCurrentUser();
+      const accText = document.getElementById('accountBadgeText');
+      if (accText) {
+        accText.textContent = user ? user.name : 'Přihlásit';
+        const bnavAcc = document.getElementById('bnavAccountLabel');
+        if (bnavAcc) bnavAcc.textContent = user ? user.name : 'Účet';
+      }
+
+      const warn = document.getElementById('apiWarning');
+      const engineTag = document.getElementById('engineTag');
+      if (!s.apiKey || s.aiMode === 'local') {
+        warn.classList.remove('hidden');
+        engineTag.textContent = '⚡ Lokální algoritmus';
+      } else {
+        warn.classList.add('hidden');
+        engineTag.textContent = '🧠 Hybrid (Algo + Gemini)';
+      }
+    }
+
+    // =========================================================================
+    // 3. OBLÍBENÁ A VLASTNÍ JÍDLA + ŽIVÝ NÁHLED
+    // =========================================================================
+    async function renderFavorites() {
+      cachedCustomFoods = await dbGetAll('custom_foods');
+      const bar = document.getElementById('favoritesBar');
+      if (cachedCustomFoods.length === 0) {
+        bar.innerHTML = `<span class="text-[11px] text-slate-500">Zatím žádné šablony.</span>`;
+        return;
+      }
+      bar.innerHTML = cachedCustomFoods.map(f => `
+        <div class="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800/90 border border-slate-700 text-xs">
+          <button onclick="quickLogFavorite(${f.id})" class="text-left">
+            <span class="font-medium text-slate-200">${f.name}</span>
+            <span class="text-[10px] text-emerald-400 ml-1">${f.kcal} kcal</span>
+            <span class="text-[10px] text-sky-400 ml-1">${f.protein}g B</span>
+          </button>
+          <button onclick="deleteFavorite(${f.id})" class="text-slate-500 hover:text-rose-400 text-[10px] ml-1" title="Odebrat">✕</button>
+        </div>
+      `).join('');
+    }
+
+    async function quickLogFavorite(id) {
+      const fav = cachedCustomFoods.find(f => f.id === id);
+      if (!fav) return;
+      const key = getDateKey(selectedOffset);
+      const day = await getDayRecord(key);
+      day.meals.push({
+        id: Date.now(),
+        time: new Date().toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' }),
+        source: 'Šablona',
+        name: fav.name,
+        portionEstimate: fav.portion,
+        kcal: fav.kcal,
+        protein: fav.protein,
+        carbs: fav.carbs,
+        fat: fav.fat
+      });
+      await saveDayRecord(day);
+      renderDiary();
+    }
+
+    async function deleteFavorite(id) {
+      await dbDelete('custom_foods', id);
+      renderFavorites();
+    }
+
+    function openCustomFoodModal() {
+      document.getElementById('cfName').value = '';
+      document.getElementById('cfPortion').value = '';
+      document.getElementById('cfKcal').value = '';
+      document.getElementById('cfProt').value = '';
+      document.getElementById('cfCarb').value = '';
+      document.getElementById('cfFat').value = '';
+      document.getElementById('customFoodModal').classList.remove('hidden');
+    }
+
+    async function saveCustomFood() {
+      const name = document.getElementById('cfName').value.trim();
+      const portion = document.getElementById('cfPortion').value.trim() || '1 porce';
+      const kcal = parseInt(document.getElementById('cfKcal').value) || 0;
+      const protein = parseInt(document.getElementById('cfProt').value) || 0;
+      const carbs = parseInt(document.getElementById('cfCarb').value) || 0;
+      const fat = parseInt(document.getElementById('cfFat').value) || 0;
+
+      if (!name || !kcal) {
+        alert('Zadej prosím alespoň název a kalorie.');
+        return;
+      }
+      await dbPut('custom_foods', { id: Date.now(), name, portion, kcal, protein, carbs, fat });
+      document.getElementById('customFoodModal').classList.add('hidden');
+      renderFavorites();
+    }
+
+    function handleLivePreview() {
+      const text = document.getElementById('mealInput').value.trim();
+      const box = document.getElementById('liveAlgoBox');
+      if (!text) {
+        box.classList.add('hidden');
+        return;
+      }
+      const res = localFoodRecognitionAlgorithm(text, cachedCustomFoods);
+      if (res) {
+        document.getElementById('liveAlgoTitle').textContent = `✅ Rozpoznáno (${res.source}): ${res.name}`;
+        document.getElementById('liveAlgoConfidence').textContent = `${res.itemsCount} pol.`;
+        document.getElementById('liveAlgoPortion').textContent = res.portionEstimate;
+        document.getElementById('liveAlgoKcal').textContent = `${res.kcal} kcal`;
+        document.getElementById('liveAlgoProt').textContent = `B: ${res.protein} g`;
+        document.getElementById('liveAlgoCarb').textContent = `S: ${res.carbs} g`;
+        document.getElementById('liveAlgoFat').textContent = `T: ${res.fat} g`;
+        box.classList.remove('hidden');
+      } else {
+        box.classList.add('hidden');
+      }
+    }
+
+    // =========================================================================
+    // 4. EDITACE ZAPSANYCH JIDEL + OPAKOVANI VCEREJSKA
+    // =========================================================================
+    async function openEditMealModal(id) {
+      const key = getDateKey(selectedOffset);
+      const day = await getDayRecord(key);
+      const meal = day.meals.find(m => m.id === id);
+      if (!meal) return;
+
+      document.getElementById('editMealId').value = meal.id;
+      document.getElementById('editMealName').value = meal.name;
+      document.getElementById('editMealPortion').value = meal.portionEstimate || '';
+      document.getElementById('editMealKcal').value = meal.kcal;
+      document.getElementById('editMealProt').value = meal.protein;
+      document.getElementById('editMealCarb').value = meal.carbs;
+      document.getElementById('editMealFat').value = meal.fat;
+      document.getElementById('editMealModal').classList.remove('hidden');
+    }
+
+    function closeEditMealModal() {
+      document.getElementById('editMealModal').classList.add('hidden');
+    }
+
+    async function saveEditedMeal() {
+      const id = Number(document.getElementById('editMealId').value);
+      const key = getDateKey(selectedOffset);
+      const day = await getDayRecord(key);
+      const idx = day.meals.findIndex(m => m.id === id);
+      if (idx === -1) return;
+
+      day.meals[idx] = {
+        ...day.meals[idx],
+        name: document.getElementById('editMealName').value.trim() || day.meals[idx].name,
+        portionEstimate: document.getElementById('editMealPortion').value.trim(),
+        kcal: parseInt(document.getElementById('editMealKcal').value) || 0,
+        protein: parseInt(document.getElementById('editMealProt').value) || 0,
+        carbs: parseInt(document.getElementById('editMealCarb').value) || 0,
+        fat: parseInt(document.getElementById('editMealFat').value) || 0,
+        source: 'Upraveno'
+      };
+      await saveDayRecord(day);
+      closeEditMealModal();
+      renderDiary();
+    }
+
+    async function saveEditedMealAsFavorite() {
+      const name = document.getElementById('editMealName').value.trim();
+      const portion = document.getElementById('editMealPortion').value.trim() || '1 porce';
+      const kcal = parseInt(document.getElementById('editMealKcal').value) || 0;
+      const protein = parseInt(document.getElementById('editMealProt').value) || 0;
+      const carbs = parseInt(document.getElementById('editMealCarb').value) || 0;
+      const fat = parseInt(document.getElementById('editMealFat').value) || 0;
+      if (!name) return;
+      await dbPut('custom_foods', { id: Date.now(), name, portion, kcal, protein, carbs, fat });
+      renderFavorites();
+      alert('⭐ Jídlo bylo uloženo mezi oblíbené šablony!');
+    }
+
+    async function copyYesterdayMeals() {
+      const yesterdayKey = getDateKey(selectedOffset - 1);
+      const yesterday = await getDayRecord(yesterdayKey);
+      if (!yesterday.meals || yesterday.meals.length === 0) {
+        alert('V předchozím dni nejsou žádná zapsaná jídla.');
+        return;
+      }
+      const key = getDateKey(selectedOffset);
+      const today = await getDayRecord(key);
+      const nowTime = new Date().toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' });
+      yesterday.meals.forEach((m, idx) => {
+        today.meals.push({ ...m, id: Date.now() + idx, time: nowTime });
+      });
+      await saveDayRecord(today);
+      renderDiary();
+    }
+
+    // =========================================================================
+    // 5. HYBRIDNI PIPELINE (LOKALNI ALGO + GEMINI API)
+    // =========================================================================
+    async function callGemini(promptText, imageB64 = null, mimeType = null, jsonMode = false) {
+      const { apiKey } = getSettings();
+      if (!apiKey) throw new Error('Chybí Gemini API klíč.');
+
+      const parts = [{ text: promptText }];
+      if (imageB64 && mimeType) {
+        parts.push({ inline_data: { mime_type: mimeType, data: imageB64 } });
+      }
+
+      const body = { contents: [{ parts }] };
+      if (jsonMode) body.generationConfig = { responseMimeType: "application/json" };
+
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error?.message || `Chyba API (${res.status})`);
+      }
+
+      const data = await res.json();
+      return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    }
+
+    async function analyzeMeal() {
+      const text = document.getElementById('mealInput').value.trim();
+      if (!text && !photoBase64) return;
+
+      const s = getSettings();
+      const btn = document.getElementById('analyzeBtn');
+      const status = document.getElementById('statusMsg');
+      btn.disabled = true;
+      btn.innerHTML = '<span>⏳</span> Vyhodnocuji...';
+      status.classList.add('hidden');
+
+      try {
+        let finalResult = null;
+        const localGuess = text ? localFoodRecognitionAlgorithm(text, cachedCustomFoods) : null;
+
+        const shouldUseGemini =
+          (photoBase64 && s.apiKey) ||
+          (s.aiMode === 'gemini' && s.apiKey) ||
+          (s.aiMode === 'hybrid' && s.apiKey && (!localGuess || text.split(' ').length > 6));
+
+        if (shouldUseGemini) {
+          try {
+            const prompt = `Jsi přesný český nutriční algoritmus. Uživatel (19 let, 191 cm, cca 93 kg, cíl 90 kg a 15 % tuku) zadal jídlo bez vážení.
+Rozpoznej o jaké jídlo jde, odhadni gramáž složek a spočítej kalorie, bílkoviny, sacharidy a tuky.
+Vrať POUZE validní JSON:
+{
+  "name": "Název jídla",
+  "portionEstimate": "Odhad gramáže jednotlivých složek",
+  "kcal": 500,
+  "protein": 40,
+  "carbs": 45,
+  "fat": 15
+}
+Vstup: "${text || 'Viz přiložená fotografie'}"`;
+
+            const raw = await callGemini(prompt, photoBase64, photoMimeType, true);
+            const parsed = JSON.parse(raw);
+            finalResult = {
+              source: 'Gemini AI',
+              name: parsed.name || text || 'Jídlo z fotky',
+              portionEstimate: parsed.portionEstimate || '',
+              kcal: Math.round(Number(parsed.kcal) || 0),
+              protein: Math.round(Number(parsed.protein) || 0),
+              carbs: Math.round(Number(parsed.carbs) || 0),
+              fat: Math.round(Number(parsed.fat) || 0)
+            };
+          } catch (apiErr) {
+            if (localGuess) finalResult = localGuess;
+            else throw apiErr;
+          }
+        } else if (localGuess) {
+          finalResult = localGuess;
+        } else {
+          throw new Error('Jídlo není v lokální databázi. Zadej základní suroviny (např. „kuřecí maso a rýže“), přidej ho přes „+ Nové vlastní jídlo“ nebo vlož Gemini API klíč.');
+        }
+
+        const key = getDateKey(selectedOffset);
+        const day = await getDayRecord(key);
+        day.meals.push({
+          id: Date.now(),
+          time: new Date().toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' }),
+          source: finalResult.source,
+          name: finalResult.name,
+          portionEstimate: finalResult.portionEstimate,
+          kcal: finalResult.kcal,
+          protein: finalResult.protein,
+          carbs: finalResult.carbs,
+          fat: finalResult.fat
+        });
+        await saveDayRecord(day);
+
+        document.getElementById('mealInput').value = '';
+        document.getElementById('liveAlgoBox').classList.add('hidden');
+        clearPhoto();
+        renderDiary();
+      } catch (err) {
+        status.textContent = '⚠️ ' + err.message;
+        status.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<span>✨</span> Vyhodnotit & zapsat';
+      }
+    }
+
+    // =========================================================================
+    // 6. DENIK, EXPORTY (DEN + 7 DNI), NASTAVENI
+    // =========================================================================
+    let compareChartInstance = null;
+
+    function switchTab(tab) {
+      const diaryView = document.getElementById('viewDiary');
+      const statsView = document.getElementById('viewStats');
+      const compareView = document.getElementById('viewCompare');
+      const btnDiary = document.getElementById('tabBtnDiary');
+      const btnStats = document.getElementById('tabBtnStats');
+      const btnCompare = document.getElementById('tabBtnCompare');
+
+      [diaryView, statsView, compareView].forEach(v => v.classList.add('hidden'));
+      [btnDiary, btnStats, btnCompare].forEach(b => b.classList.remove('active'));
+
+      if (tab === 'diary') {
+        diaryView.classList.remove('hidden');
+        btnDiary.classList.add('active');
+        renderDiary();
+      } else if (tab === 'stats') {
+        statsView.classList.remove('hidden');
+        btnStats.classList.add('active');
+        document.getElementById('bodyDateLabel').textContent = getDateKey(0);
+        renderStats();
+      } else if (tab === 'compare') {
+        compareView.classList.remove('hidden');
+        btnCompare.classList.add('active');
+        document.getElementById('compareDateTag').textContent = getDateKey(selectedOffset);
+        renderPartyComparison();
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function openSettings() {
+      const s = getSettings();
+      document.getElementById('aiModeInput').value = s.aiMode || 'hybrid';
+      document.getElementById('apiKeyInput').value = s.apiKey || '';
+      document.getElementById('targetCalInput').value = s.targetCal || 2400;
+      document.getElementById('targetProtInput').value = s.targetProt || 180;
+      document.getElementById('sbUrlInput').value = s.sbUrl || '';
+      document.getElementById('sbKeyInput').value = s.sbKey || '';
+      document.getElementById('ejsServiceInput').value = s.ejsService || '';
+      document.getElementById('ejsTemplateInput').value = s.ejsTemplate || '';
+      document.getElementById('ejsPublicInput').value = s.ejsPublic || '';
+      document.getElementById('settingsModal').classList.remove('hidden');
+    }
+
+    function closeSettings() { document.getElementById('settingsModal').classList.add('hidden'); }
+    function showSqlHelp() { document.getElementById('sqlModal').classList.remove('hidden'); }
+
+    function saveSettings() {
+      const aiMode = document.getElementById('aiModeInput').value;
+      const apiKey = document.getElementById('apiKeyInput').value.trim();
+      const targetCal = parseInt(document.getElementById('targetCalInput').value) || 2400;
+      const targetProt = parseInt(document.getElementById('targetProtInput').value) || 180;
+      const sbUrl = document.getElementById('sbUrlInput').value.trim();
+      const sbKey = document.getElementById('sbKeyInput').value.trim();
+      const ejsService = document.getElementById('ejsServiceInput').value.trim();
+      const ejsTemplate = document.getElementById('ejsTemplateInput').value.trim();
+      const ejsPublic = document.getElementById('ejsPublicInput').value.trim();
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+        aiMode, apiKey, targetCal, targetProt, sbUrl, sbKey, ejsService, ejsTemplate, ejsPublic
+      }));
+      closeSettings();
+      updateBadges();
+      syncAccountView();
+      renderDiary();
+    }
+
+    async function exportDatabase() {
+      const dailyLogs = await dbGetAll('daily_logs');
+      const bodyMetrics = await dbGetAll('body_metrics');
+      const customFoods = await dbGetAll('custom_foods');
+      const backup = { exportedAt: new Date().toISOString(), settings: getSettings(), dailyLogs, bodyMetrics, customFoods };
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `nutri_kouc_zaloha_${getDateKey(0)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function importDatabase(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async function(e) {
+        try {
+          const data = JSON.parse(e.target.result);
+          if (Array.isArray(data.dailyLogs)) for (const row of data.dailyLogs) await dbPut('daily_logs', row);
+          if (Array.isArray(data.bodyMetrics)) for (const row of data.bodyMetrics) await dbPut('body_metrics', row);
+          if (Array.isArray(data.customFoods)) for (const row of data.customFoods) await dbPut('custom_foods', row);
+          alert('✅ Záloha databáze byla úspěšně obnovena!');
+          closeSettings();
+          renderFavorites();
+          renderDiary();
+        } catch (err) {
+          alert('⚠️ Neplatný soubor: ' + err.message);
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    async function getDayRecord(key) {
+      return (await dbGet('daily_logs', key)) || { dateKey: key, meals: [], water: 0 };
+    }
+
+    async function saveDayRecord(rec) {
+      await dbPut('daily_logs', rec);
+      const user = getCurrentUser();
+      const logId = user ? `${user.email}_${rec.dateKey}` : rec.dateKey;
+      syncToSupabase('daily_logs', {
+        date_key: logId,
+        meals: rec.meals,
+        water: rec.water,
+        updated_at: new Date().toISOString()
+      });
+      if (user && rec.dateKey === getDateKey(selectedOffset)) {
+        publishTodayToParty(true).catch(() => {});
+      }
+    }
+
+    function changeDay(delta) { selectedOffset += delta; renderDiary(); }
+
+    async function addWater(amount) {
+      const key = getDateKey(selectedOffset);
+      const day = await getDayRecord(key);
+      day.water = Math.max(0, Math.round((day.water + amount) * 100) / 100);
+      await saveDayRecord(day);
+      renderDiary();
+    }
+
+    function handlePhoto(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const result = e.target.result;
+        document.getElementById('photoPreview').src = result;
+        document.getElementById('photoPreviewWrap').classList.remove('hidden');
+        photoMimeType = file.type || 'image/jpeg';
+        photoBase64 = result.split(',')[1];
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearPhoto() {
+      photoBase64 = null;
+      photoMimeType = null;
+      document.getElementById('mealPhoto').value = '';
+      document.getElementById('photoPreviewWrap').classList.add('hidden');
+    }
+
+    async function deleteMeal(id) {
+      const key = getDateKey(selectedOffset);
+      const day = await getDayRecord(key);
+      day.meals = day.meals.filter(m => m.id !== id);
+      await saveDayRecord(day);
+      renderDiary();
+    }
+
+    async function evaluateDay() {
+      const key = getDateKey(selectedOffset);
+      const day = await getDayRecord(key);
+      const s = getSettings();
+
+      const totals = day.meals.reduce((acc, m) => {
+        acc.kcal += m.kcal; acc.protein += m.protein; acc.carbs += m.carbs; acc.fat += m.fat;
+        return acc;
+      }, { kcal: 0, protein: 0, carbs: 0, fat: 0 });
+
+      const remKcal = s.targetCal - totals.kcal;
+      const remProt = s.targetProt - totals.protein;
+
+      if (!s.apiKey) {
+        const tips = [];
+        tips.push(`• Kalorie: ${totals.kcal} / ${s.targetCal} kcal (${remKcal >= 0 ? `zbývá ${remKcal} kcal` : `překročeno o ${Math.abs(remKcal)} kcal`}).`);
+        tips.push(`• Bílkoviny: ${totals.protein} / ${s.targetProt} g (${remProt > 0 ? `potřebuješ ještě ${remProt} g pro ochranu 37,6 kg svalů` : 'cíl bílkovin splněn!'}).`);
+        if (remProt > 25 && remKcal > 180) {
+          tips.push(`• Tip na další jídlo: ${remProt > 45 ? '200 g kuřecích prsou s rýží nebo' : ''} 250 g nízkotučného tvarohu s odměrkou proteinu (+54 g bílkovin, ~285 kcal).`);
+        }
+        tips.push(`• Pitný režim: ${day.water.toFixed(2)} l čisté vody.`);
+        document.getElementById('coachText').textContent = tips.join('
+');
+        document.getElementById('coachBox').classList.remove('hidden');
+        return;
+      }
+
+      const btn = document.getElementById('evalBtn');
+      btn.disabled = true;
+      btn.innerHTML = '<span>⏳</span> Analyzuji...';
+      try {
+        const mealsText = day.meals.length
+          ? day.meals.map(m => `- ${m.name} (${m.portionEstimate}): ${m.kcal} kcal, B: ${m.protein} g`).join('
+')
+          : 'Zatím žádná zapsaná jídla.';
+
+        const prompt = `Jsi stručný, věcný český fitness a nutriční kouč. Uživatel (19 let, 191 cm, cíl 90 kg při 15 % tuku, udržení 37,6 kg svalů, pije jen čistou vodu) má dnešní cíl ${s.targetCal} kcal a ${s.targetProt} g bílkovin.
+Stav dnes: ${totals.kcal}/${s.targetCal} kcal, Bílkoviny: ${totals.protein}/${s.targetProt} g, Voda: ${day.water} l.
+Jídla:
+${mealsText}
+Zhodnoť ve 3–4 odrážkách a navrhni konkrétní další jídlo.`;
+
+        const advice = await callGemini(prompt);
+        document.getElementById('coachText').textContent = advice;
+        document.getElementById('coachBox').classList.remove('hidden');
+      } catch (err) {
+        alert(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<span>🧠</span> Zhodnotit den';
+      }
+    }
+
+    async function copySummaryForChat(mode = 'day') {
+      const s = getSettings();
+      const metrics = await dbGetAll('body_metrics');
+      metrics.sort((a, b) => a.dateKey.localeCompare(b.dateKey));
+      const latest = metrics[metrics.length - 1];
+      let outputText = '';
+
+      if (mode === 'week') {
+        const allLogs = await dbGetAll('daily_logs');
+        const logMap = {};
+        allLogs.forEach(l => { logMap[l.dateKey] = l; });
+
+        let sumK = 0, sumP = 0, sumW = 0, daysActive = 0;
+        const dayLines = [];
+        for (let i = 6; i >= 0; i--) {
+          const k = getDateKey(-i);
+          const rec = logMap[k];
+          if (rec && rec.meals && rec.meals.length > 0) {
+            daysActive++;
+            const dk = rec.meals.reduce((a, m) => a + m.kcal, 0);
+            const dp = rec.meals.reduce((a, m) => a + m.protein, 0);
+            sumK += dk; sumP += dp; sumW += (rec.water || 0);
+            dayLines.push(`  - ${k}: ${dk} kcal, ${dp} g B, voda ${(rec.water || 0).toFixed(1)} l`);
+          }
+        }
+        const avgK = daysActive ? Math.round(sumK / daysActive) : 0;
+        const avgP = daysActive ? Math.round(sumP / daysActive) : 0;
+        const avgW = daysActive ? (sumW / daysActive).toFixed(2) : '0.0';
+
+        outputText = [
+          `📆 Týdenní přehled stravy (posledních 7 dní) – cíl 90 kg / 15 % tuku:`,
+          ...(latest ? [`• Aktuální složení těla (${latest.dateKey}): ${latest.weight} kg | Tuk: ${latest.bodyFat} % | Svaly: ${latest.muscle} kg`] : []),
+          `• Průměr za zapsané dny (${daysActive}/7): ${avgK} kcal/den (cíl ${s.targetCal}), ${avgP} g bílkovin/den (cíl ${s.targetProt} g), ${avgW} l vody`,
+          `• Jednotlivé dny:`,
+          ...(dayLines.length ? dayLines : ['  - zatím bez záznamů'])
+        ].join('
+');
+      } else {
+        const key = getDateKey(selectedOffset);
+        const day = await getDayRecord(key);
+        const totals = day.meals.reduce((acc, m) => {
+          acc.kcal += m.kcal; acc.protein += m.protein; acc.carbs += m.carbs; acc.fat += m.fat;
+          return acc;
+        }, { kcal: 0, protein: 0, carbs: 0, fat: 0 });
+
+        outputText = [
+          `📊 Přehled stravy (${key}) – cíl 90 kg / 15 % tuku:`,
+          ...(latest ? [`• Poslední měření (${latest.dateKey}): ${latest.weight} kg | Tuk: ${latest.bodyFat} % | Svaly: ${latest.muscle} kg`] : []),
+          `• Kalorie: ${totals.kcal} / ${s.targetCal} kcal`,
+          `• Bílkoviny: ${totals.protein} / ${s.targetProt} g`,
+          `• Sacharidy: ${totals.carbs} g | Tuky: ${totals.fat} g`,
+          `• Čistá voda: ${day.water} l`,
+          `• Jídla:`,
+          ...(day.meals.length ? day.meals.map(m => `  - ${m.name} (${m.portionEstimate}) -> ${m.kcal} kcal, ${m.protein} g B`) : ['  - zatím bez záznamu'])
+        ].join('
+');
+      }
+
+      navigator.clipboard.writeText(outputText).then(() => {
+        const status = document.getElementById('statusMsg');
+        status.textContent = mode === 'week'
+          ? '✅ Týdenní souhrn zkopírován do schránky – vlož sem do chatu!'
+          : '✅ Denní přehled zkopírován do schránky – vlož sem do chatu!';
+        status.classList.remove('hidden');
+        setTimeout(() => status.classList.add('hidden'), 3500);
+      });
+    }
+
+    async function renderDiary() {
+      const key = getDateKey(selectedOffset);
+      const day = await getDayRecord(key);
+      const s = getSettings();
+
+      const labelEl = document.getElementById('currentDateLabel');
+      if (selectedOffset === 0) labelEl.textContent = 'Dnes';
+      else if (selectedOffset === -1) labelEl.textContent = 'Včera';
+      else if (selectedOffset === 1) labelEl.textContent = 'Zítra';
+      else labelEl.textContent = key;
+      document.getElementById('currentDateSub').textContent = key;
+
+      const totals = day.meals.reduce((acc, m) => {
+        acc.kcal += m.kcal; acc.protein += m.protein; acc.carbs += m.carbs; acc.fat += m.fat;
+        return acc;
+      }, { kcal: 0, protein: 0, carbs: 0, fat: 0 });
+
+      document.getElementById('calConsumed').textContent = totals.kcal;
+      document.getElementById('calTarget').textContent = s.targetCal;
+      const calPct = Math.min(100, Math.round((totals.kcal / s.targetCal) * 100));
+      document.getElementById('calPercent').textContent = `${Math.round((totals.kcal / s.targetCal) * 100)} %`;
+      document.getElementById('calBar').style.width = `${calPct}%`;
+
+      document.getElementById('protConsumed').textContent = totals.protein;
+      document.getElementById('protTarget').textContent = s.targetProt;
+      const protPct = Math.min(100, Math.round((totals.protein / s.targetProt) * 100));
+      document.getElementById('protPercent').textContent = `${Math.round((totals.protein / s.targetProt) * 100)} %`;
+      document.getElementById('protBar').style.width = `${protPct}%`;
+
+      document.getElementById('carbConsumed').textContent = totals.carbs;
+      document.getElementById('fatConsumed').textContent = totals.fat;
+      document.getElementById('waterConsumed').textContent = day.water.toFixed(2);
+
+      const list = document.getElementById('mealsList');
+      if (day.meals.length === 0) {
+        list.innerHTML = `<div class="text-center py-6 text-xs text-slate-500 glass rounded-2xl">Zatím žádné zapsané jídlo pro tento den.</div>`;
+      } else {
+        list.innerHTML = day.meals.slice().reverse().map(m => `
+          <div class="glass rounded-2xl p-3.5 flex justify-between items-start gap-3">
+            <div class="flex-1">
+              <div class="flex items-center gap-2 text-[11px] text-slate-400">
+                <span>${m.time}</span>
+                <span class="px-1.5 py-0.2 rounded bg-slate-800 text-slate-300 border border-slate-700">${m.source || 'AI'}</span>
+              </div>
+              <div class="text-sm font-semibold text-white mt-0.5">${m.name}</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">${m.portionEstimate}</div>
+              <div class="flex gap-2.5 mt-2 text-xs">
+                <span class="font-semibold text-emerald-400">${m.kcal} kcal</span>
+                <span class="font-semibold text-sky-400">B: ${m.protein} g</span>
+                <span class="text-slate-400">S: ${m.carbs} g</span>
+                <span class="text-slate-400">T: ${m.fat} g</span>
+              </div>
+            </div>
+            <div class="flex flex-col gap-2">
+              <button onclick="openEditMealModal(${m.id})" class="text-slate-400 hover:text-sky-400 text-xs p-1" title="Upravit">✏️</button>
+              <button onclick="deleteMeal(${m.id})" class="text-slate-500 hover:text-rose-400 text-xs p-1" title="Smazat">🗑️</button>
+            </div>
+          </div>
+        `).join('');
+      }
+    }
+
+    // =========================================================================
+    // 7. STATS & CHARTS WITH TARGET LINES (90 KG / 15 % TUKU)
+    // =========================================================================
+    async function saveBodyMetric() {
+      const weight = parseFloat(document.getElementById('inputWeight').value);
+      const bodyFat = parseFloat(document.getElementById('inputBodyFat').value);
+      const muscle = parseFloat(document.getElementById('inputMuscle').value);
+
+      if (!weight || !bodyFat || !muscle) {
+        alert('Vyplň prosím všechny tři hodnoty (váhu, % tuku i kg svalů).');
+        return;
+      }
+
+      const dateKey = getDateKey(0);
+      await dbPut('body_metrics', { dateKey, weight, bodyFat, muscle });
+      syncToSupabase('body_metrics', {
+        date_key: dateKey, weight, body_fat: bodyFat, muscle, updated_at: new Date().toISOString()
+      });
+
+      document.getElementById('inputWeight').value = '';
+      document.getElementById('inputBodyFat').value = '';
+      document.getElementById('inputMuscle').value = '';
+      renderStats();
+    }
+
+    async function deleteBodyMetric(dateKey) {
+      await dbDelete('body_metrics', dateKey);
+      renderStats();
+    }
+
+    async function renderStats() {
+      const metrics = await dbGetAll('body_metrics');
+      metrics.sort((a, b) => a.dateKey.localeCompare(b.dateKey));
+
+      if (metrics.length > 0) {
+        const latest = metrics[metrics.length - 1];
+        document.getElementById('kpiWeight').textContent = `${latest.weight.toFixed(1)} kg`;
+        const diff = (latest.weight - 90.0).toFixed(1);
+        document.getElementById('kpiWeightDiff').textContent = diff > 0 ? `Zbývá -${diff} kg` : 'Cíl 90 kg splněn!';
+        document.getElementById('kpiFat').textContent = `${latest.bodyFat.toFixed(1)} %`;
+        const fatKg = ((latest.weight * latest.bodyFat) / 100).toFixed(1);
+        document.getElementById('kpiFatKg').textContent = `${fatKg} kg tuku (cíl 13,5 kg)`;
+      }
+
+      const allLogs = await dbGetAll('daily_logs');
+      const logMap = {};
+      allLogs.forEach(l => { logMap[l.dateKey] = l; });
+
+      let sumKcal = 0, sumProt = 0, activeDays = 0;
+      for (let i = 0; i < 7; i++) {
+        const k = getDateKey(-i);
+        const rec = logMap[k];
+        if (rec && rec.meals && rec.meals.length > 0) {
+          activeDays++;
+          rec.meals.forEach(m => { sumKcal += m.kcal; sumProt += m.protein; });
+        }
+      }
+      document.getElementById('kpiAvgKcal').textContent = activeDays ? `${Math.round(sumKcal / activeDays)} kcal` : '0 kcal';
+      document.getElementById('kpiAvgProt').textContent = activeDays ? `${Math.round(sumProt / activeDays)} g bílkovin` : '0 g bílkovin';
+
+      const histEl = document.getElementById('bodyHistoryList');
+      histEl.innerHTML = metrics.slice().reverse().map(m => `
+        <div class="flex items-center justify-between py-2 border-b border-slate-800 last:border-0">
+          <div>
+            <span class="text-slate-400 mr-2">${m.dateKey}</span>
+            <span class="font-semibold text-white">${m.weight} kg</span>
+            <span class="text-amber-400 ml-2">${m.bodyFat} % tuku</span>
+            <span class="text-sky-400 ml-2">${m.muscle} kg svalů</span>
+          </div>
+          <button onclick="deleteBodyMetric('${m.dateKey}')" class="text-slate-500 hover:text-rose-400">🗑️</button>
+        </div>
+      `).join('');
+
+      renderCharts(metrics, logMap);
+    }
+
+    async function renderCharts(metricsArg = null, logMapArg = null) {
+      const metrics = metricsArg || (await dbGetAll('body_metrics')).sort((a, b) => a.dateKey.localeCompare(b.dateKey));
+      let logMap = logMapArg;
+      if (!logMap) {
+        const allLogs = await dbGetAll('daily_logs');
+        logMap = {};
+        allLogs.forEach(l => { logMap[l.dateKey] = l; });
+      }
+
+      const ctxBody = document.getElementById('bodyChart').getContext('2d');
+      if (bodyChartInstance) bodyChartInstance.destroy();
+
+      bodyChartInstance = new Chart(ctxBody, {
+        type: 'line',
+        data: {
+          labels: metrics.map(m => m.dateKey.slice(5)),
+          datasets: [
+            { label: 'Váha (kg)', data: metrics.map(m => m.weight), borderColor: '#10b981', backgroundColor: 'rgba(16, 185, 129, 0.15)', tension: 0.3, yAxisID: 'y' },
+            { label: 'Cíl váhy (90 kg)', data: metrics.map(() => 90.0), borderColor: 'rgba(16, 185, 129, 0.45)', borderDash: [5, 5], pointRadius: 0, yAxisID: 'y' },
+            { label: 'Svaly (kg)', data: metrics.map(m => m.muscle), borderColor: '#38bdf8', backgroundColor: 'rgba(56, 189, 248, 0.15)', tension: 0.3, yAxisID: 'y' },
+            { label: 'Tuk (%)', data: metrics.map(m => m.bodyFat), borderColor: '#fbbf24', backgroundColor: 'rgba(251, 191, 36, 0.15)', tension: 0.3, yAxisID: 'y1' },
+            { label: 'Cíl tuku (15 %)', data: metrics.map(() => 15.0), borderColor: 'rgba(251, 191, 36, 0.45)', borderDash: [5, 5], pointRadius: 0, yAxisID: 'y1' }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 10 } } } },
+          scales: {
+            x: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: 'rgba(148,163,184,0.08)' } },
+            y: { type: 'linear', position: 'left', ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: 'rgba(148,163,184,0.08)' } },
+            y1: { type: 'linear', position: 'right', ticks: { color: '#fbbf24', font: { size: 10 } }, grid: { drawOnChartArea: false } }
+          }
+        }
+      });
+
+      const daysCount = parseInt(document.getElementById('chartRange').value) || 7;
+      const labels = [], kcalSeries = [], protSeries = [];
+      for (let i = daysCount - 1; i >= 0; i--) {
+        const k = getDateKey(-i);
+        labels.push(k.slice(5));
+        const rec = logMap[k];
+        let kSum = 0, pSum = 0;
+        if (rec && rec.meals) rec.meals.forEach(m => { kSum += m.kcal; pSum += m.protein; });
+        kcalSeries.push(kSum);
+        protSeries.push(pSum);
+      }
+
+      const ctxNutri = document.getElementById('nutritionChart').getContext('2d');
+      if (nutritionChartInstance) nutritionChartInstance.destroy();
+
+      nutritionChartInstance = new Chart(ctxNutri, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            { label: 'Kalorie (kcal)', data: kcalSeries, backgroundColor: 'rgba(16, 185, 129, 0.7)', borderRadius: 6, yAxisID: 'y' },
+            { label: 'Bílkoviny (g)', data: protSeries, type: 'line', borderColor: '#38bdf8', backgroundColor: '#38bdf8', tension: 0.3, yAxisID: 'y1' }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 11 } } } },
+          scales: {
+            x: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { display: false } },
+            y: { type: 'linear', position: 'left', ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: 'rgba(148,163,184,0.08)' } },
+            y1: { type: 'linear', position: 'right', ticks: { color: '#38bdf8', font: { size: 10 } }, grid: { drawOnChartArea: false } }
+          }
+        }
+      });
+    }
+
+
+    // =========================================================================
+    // 8. SDILENI A POROVNANI S KAMARADY (KOD + SUPABASE CLOUD)
+    // =========================================================================
+    const PARTY_META_KEY = 'ai_nutricni_kouc_party_meta_v5';
+
+    function getPartyMeta() {
+      const raw = localStorage.getItem(PARTY_META_KEY);
+      return raw ? JSON.parse(raw) : { nick: 'Adam', code: 'PARTA2026' };
+    }
+
+    function savePartyMeta(nick, code) {
+      localStorage.setItem(PARTY_META_KEY, JSON.stringify({
+        nick: (nick || 'Hráč').trim(),
+        code: (code || 'PARTA2026').trim().toUpperCase()
+      }));
+    }
+
+    async function buildTodaySnapshot() {
+      const nickInput = document.getElementById('myNickInput');
+      const codeInput = document.getElementById('partyCodeInput');
+      const meta = getPartyMeta();
+      const nick = (nickInput && nickInput.value.trim()) || meta.nick;
+      const code = (codeInput && codeInput.value.trim().toUpperCase()) || meta.code;
+      savePartyMeta(nick, code);
+
+      const dateKey = getDateKey(selectedOffset);
+      const day = await getDayRecord(dateKey);
+      const totals = day.meals.reduce((acc, m) => {
+        acc.kcal += m.kcal; acc.protein += m.protein; acc.carbs += m.carbs; acc.fat += m.fat;
+        return acc;
+      }, { kcal: 0, protein: 0, carbs: 0, fat: 0 });
+
+      return {
+        id: `${code}_${nick}_${dateKey}`,
+        partyCode: code,
+        nick,
+        dateKey,
+        kcal: totals.kcal,
+        protein: totals.protein,
+        carbs: totals.carbs,
+        fat: totals.fat,
+        water: day.water || 0,
+        meals: (day.meals || []).map(m => ({ name: m.name, kcal: m.kcal, protein: m.protein }))
+      };
+    }
+
+    async function publishTodayToParty(silent = false) {
+      const snap = await buildTodaySnapshot();
+      await dbPut('party_members', snap);
+
+      const s = getSettings();
+      if (s.sbUrl && s.sbKey) {
+        try {
+          const url = `${s.sbUrl.replace(/\/$/, '')}/rest/v1/party_shares`;
+          await fetch(url, {
+            method: 'POST',
+            headers: {
+              'apikey': s.sbKey,
+              'Authorization': `Bearer ${s.sbKey}`,
+              'Content-Type': 'application/json',
+              'Prefer': 'resolution=merge-duplicates'
+            },
+            body: JSON.stringify({
+              id: snap.id,
+              party_code: snap.partyCode,
+              nick: snap.nick,
+              date_key: snap.dateKey,
+              kcal: snap.kcal,
+              protein: snap.protein,
+              carbs: snap.carbs,
+              fat: snap.fat,
+              water: snap.water,
+              meals: snap.meals,
+              updated_at: new Date().toISOString()
+            })
+          });
+        } catch (_) {}
+      }
+
+      if (!silent) {
+        const st = document.getElementById('compareStatusMsg');
+        st.textContent = `✅ Dnešní výsledek (${snap.kcal} kcal, ${snap.protein} g B) odeslán pod jménem ${snap.nick}!`;
+        st.classList.remove('hidden');
+      }
+      if (!document.getElementById('viewCompare').classList.contains('hidden')) {
+        renderPartyComparison();
+      }
+    }
+
+    async function copyShareCodeOrLink() {
+      const snap = await buildTodaySnapshot();
+      const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(snap))));
+      const shareText = [
+        `🤝 Srovnání jídel (${snap.dateKey}) – Kód party: ${snap.partyCode}`,
+        `• ${snap.nick}: ${snap.kcal} kcal | ${snap.protein} g B | ${snap.carbs} g S | ${snap.fat} g T | ${snap.water} l vody`,
+        `• Jídla: ${snap.meals.map(m => `${m.name} (${m.kcal} kcal)`).join(', ') || 'zatím bez záznamu'}`,
+        `KÓD PRO IMPORT: NUTRI_SHARE:${encoded}`
+      ].join('\n');
+
+      navigator.clipboard.writeText(shareText).then(() => {
+        const st = document.getElementById('compareStatusMsg');
+        st.textContent = '✅ Sdílecí zpráva s kódem zkopírována – pošli ji kámošům!';
+        st.classList.remove('hidden');
+      });
+    }
+
+    async function importFriendSnapshot() {
+      const raw = document.getElementById('friendPayloadInput').value.trim();
+      if (!raw) return;
+
+      const match = raw.match(/NUTRI_SHARE:([A-Za-z0-9+/=]+)/);
+      if (!match) {
+        alert('Vlož text obsahující kód NUTRI_SHARE:... od kamaráda.');
+        return;
+      }
+
+      try {
+        const jsonStr = decodeURIComponent(escape(atob(match[1])));
+        const parsed = JSON.parse(jsonStr);
+        if (!parsed.nick || parsed.kcal === undefined) throw new Error('Chybí data.');
+        parsed.id = parsed.id || `${parsed.partyCode || 'PARTA'}_${parsed.nick}_${parsed.dateKey || getDateKey(0)}`;
+        await dbPut('party_members', parsed);
+        document.getElementById('friendPayloadInput').value = '';
+        renderPartyComparison();
+      } catch (err) {
+        alert('⚠️ Nepodařilo se načíst data kamaráda: ' + err.message);
+      }
+    }
+
+    async function refreshPartyFromCloud() {
+      const s = getSettings();
+      const meta = getPartyMeta();
+      const code = (document.getElementById('partyCodeInput').value.trim().toUpperCase()) || meta.code;
+      if (!s.sbUrl || !s.sbKey) {
+        alert('Pro automatické stažení ze skupiny zadej v Nastavení Supabase URL a anon klíč.');
+        return;
+      }
+      try {
+        const url = `${s.sbUrl.replace(/\/$/, '')}/rest/v1/party_shares?party_code=eq.${encodeURIComponent(code)}&order=updated_at.desc`;
+        const res = await fetch(url, {
+          headers: { 'apikey': s.sbKey, 'Authorization': `Bearer ${s.sbKey}` }
+        });
+        if (!res.ok) throw new Error('Chyba načítání ze Supabase');
+        const rows = await res.json();
+        for (const r of rows) {
+          await dbPut('party_members', {
+            id: r.id,
+            partyCode: r.party_code,
+            nick: r.nick,
+            dateKey: r.date_key,
+            kcal: Number(r.kcal) || 0,
+            protein: Number(r.protein) || 0,
+            carbs: Number(r.carbs) || 0,
+            fat: Number(r.fat) || 0,
+            water: Number(r.water) || 0,
+            meals: r.meals || []
+          });
+        }
+        renderPartyComparison();
+      } catch (err) {
+        alert('⚠️ ' + err.message);
+      }
+    }
+
+    async function renderPartyComparison() {
+      const meta = getPartyMeta();
+      const nickEl = document.getElementById('myNickInput');
+      const codeEl = document.getElementById('partyCodeInput');
+      if (nickEl && !nickEl.value) nickEl.value = meta.nick;
+      if (codeEl && !codeEl.value) codeEl.value = meta.code;
+
+      const mySnap = await buildTodaySnapshot();
+      const storedMembers = await dbGetAll('party_members');
+      const activeCode = (codeEl && codeEl.value.trim().toUpperCase()) || meta.code;
+      const targetDate = getDateKey(selectedOffset);
+
+      const mapByNick = new Map();
+      mapByNick.set(mySnap.nick, mySnap);
+
+      for (const m of storedMembers) {
+        if ((m.partyCode || activeCode) === activeCode && (m.dateKey || targetDate) === targetDate) {
+          mapByNick.set(m.nick, m);
+        }
+      }
+
+      const members = Array.from(mapByNick.values()).sort((a, b) => b.protein - a.protein);
+
+      const listEl = document.getElementById('partyMembersList');
+      listEl.innerHTML = members.map((mem, idx) => `
+        <div class="p-3 rounded-xl bg-slate-900/85 border border-slate-800">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs font-bold text-white">${idx === 0 ? '👑 ' : ''}${mem.nick}</span>
+            <div class="flex gap-2.5 text-xs font-semibold">
+              <span class="text-emerald-400">${mem.kcal} kcal</span>
+              <span class="text-sky-400">B: ${mem.protein} g</span>
+              <span class="text-cyan-300">${Number(mem.water || 0).toFixed(1)} l</span>
+            </div>
+          </div>
+          <div class="text-[11px] text-slate-400">
+            ${mem.meals && mem.meals.length ? mem.meals.map(x => `${x.name} (${x.kcal} kcal)`).join(' • ') : 'Zatím bez zapsaných jídel'}
+          </div>
+        </div>
+      `).join('');
+
+      const ctx = document.getElementById('compareChart').getContext('2d');
+      if (compareChartInstance) compareChartInstance.destroy();
+      compareChartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: members.map(m => m.nick),
+          datasets: [
+            {
+              label: 'Kalorie (kcal)',
+              data: members.map(m => m.kcal),
+              backgroundColor: 'rgba(16, 185, 129, 0.72)',
+              borderRadius: 6,
+              yAxisID: 'y'
+            },
+            {
+              label: 'Bílkoviny (g)',
+              data: members.map(m => m.protein),
+              backgroundColor: 'rgba(56, 189, 248, 0.72)',
+              borderRadius: 6,
+              yAxisID: 'y1'
+            }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 10 } } } },
+          scales: {
+            x: { ticks: { color: '#cbd5e1', font: { size: 10 } }, grid: { display: false } },
+            y: { type: 'linear', position: 'left', ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: 'rgba(148,163,184,0.08)' } },
+            y1: { type: 'linear', position: 'right', ticks: { color: '#38bdf8', font: { size: 10 } }, grid: { drawOnChartArea: false } }
+          }
+        }
+      });
+    }
+
+
+    // =========================================================================
+    // 9. UCTY, REGISTRACE, PRIHLASENI (SHA-256 + SUPABASE AUTH + E-MAIL NOTIFIKACE)
+    // =========================================================================
+    const USERS_DB_KEY = 'ai_nutricni_kouc_users_v6';
+    const SESSION_KEY = 'ai_nutricni_kouc_session_v6';
+    let currentAuthMode = 'register';
+
+    function getCurrentUser() {
+      const raw = localStorage.getItem(SESSION_KEY);
+      return raw ? JSON.parse(raw) : null;
+    }
+
+    function getLocalUsers() {
+      const raw = localStorage.getItem(USERS_DB_KEY);
+      return raw ? JSON.parse(raw) : [];
+    }
+
+    function saveLocalUsers(users) {
+      localStorage.setItem(USERS_DB_KEY, JSON.stringify(users));
+    }
+
+    async function hashPassword(password, salt) {
+      const enc = new TextEncoder();
+      const data = enc.encode(`${salt}:${password}`);
+      const digest = await crypto.subtle.digest('SHA-256', data);
+      return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    function openAuthModal() {
+      const user = getCurrentUser();
+      const activeBox = document.getElementById('authActiveSessionBox');
+      const feedback = document.getElementById('authFeedbackMsg');
+      feedback.classList.add('hidden');
+
+      if (user) {
+        activeBox.classList.remove('hidden');
+        document.getElementById('sessionUserName').textContent = user.name;
+        document.getElementById('sessionUserEmail').textContent = user.email;
+        document.getElementById('sessionMailNotice').textContent = user.mailNote || 'Účet je aktivní a tvé dnešní jídlo se automaticky propisuje do party.';
+      } else {
+        activeBox.classList.add('hidden');
+      }
+      document.getElementById('authModal').classList.remove('hidden');
+    }
+
+    function closeAuthModal() {
+      document.getElementById('authModal').classList.add('hidden');
+    }
+
+    function switchAuthMode(mode) {
+      currentAuthMode = mode;
+      const regBtn = document.getElementById('authSubTabRegister');
+      const logBtn = document.getElementById('authSubTabLogin');
+      const nameWrap = document.getElementById('authNameWrap');
+      const submitBtn = document.getElementById('authSubmitBtn');
+
+      if (mode === 'register') {
+        regBtn.classList.add('tab-active');
+        regBtn.classList.remove('bg-slate-800/70', 'text-slate-300');
+        logBtn.classList.remove('tab-active');
+        logBtn.classList.add('bg-slate-800/70', 'text-slate-300');
+        nameWrap.classList.remove('hidden');
+        submitBtn.textContent = 'Založit účet & odeslat potvrzení';
+      } else {
+        logBtn.classList.add('tab-active');
+        logBtn.classList.remove('bg-slate-800/70', 'text-slate-300');
+        regBtn.classList.remove('tab-active');
+        regBtn.classList.add('bg-slate-800/70', 'text-slate-300');
+        nameWrap.classList.add('hidden');
+        submitBtn.textContent = 'Přihlásit se k účtu';
+      }
+    }
+
+    async function sendLoginEmailNotification(name, email, actionLabel) {
+      const s = getSettings();
+      if (s.ejsService && s.ejsTemplate && s.ejsPublic) {
+        try {
+          const res = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              service_id: s.ejsService,
+              template_id: s.ejsTemplate,
+              user_id: s.ejsPublic,
+              template_params: {
+                to_name: name,
+                to_email: email,
+                message: `Ahoj ${name}, tvoje ${actionLabel} do aplikace AI Nutriční Kouč Pro proběhlo v pořádku (${new Date().toLocaleString('cs-CZ')}).`
+              }
+            })
+          });
+          if (res.ok) {
+            return `📧 Potvrzovací e-mail byl odeslán na ${email}.`;
+          }
+        } catch (_) {}
+      }
+      return null;
+    }
+
+    async function submitAuthForm() {
+      const nameRaw = document.getElementById('authNameInput').value.trim();
+      const email = document.getElementById('authEmailInput').value.trim().toLowerCase();
+      const password = document.getElementById('authPassInput').value;
+      const feedback = document.getElementById('authFeedbackMsg');
+      const submitBtn = document.getElementById('authSubmitBtn');
+
+      if (!email || !email.includes('@')) {
+        alert('Zadej prosím platný e-mail.');
+        return;
+      }
+      if (!password || password.length < 6) {
+        alert('Heslo musí mít alespoň 6 znaků.');
+        return;
+      }
+      if (currentAuthMode === 'register' && !nameRaw) {
+        alert('Zadej prosím své jméno, pod kterým tě uvidí kamarádi.');
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Zpracovávám...';
+
+      try {
+        const s = getSettings();
+        let authenticatedUser = null;
+        let mailStatusText = '';
+
+        // 1. Pokud je nakonfigurován Supabase, použijeme skutečné Supabase Auth (posílá e-maily)
+        if (s.sbUrl && s.sbKey) {
+          const baseUrl = s.sbUrl.replace(/\/$/, '');
+          if (currentAuthMode === 'register') {
+            const res = await fetch(`${baseUrl}/auth/v1/signup`, {
+              method: 'POST',
+              headers: { 'apikey': s.sbKey, 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                email,
+                password,
+                data: { full_name: nameRaw }
+              })
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.msg || data.error_description || 'Chyba registrace v Supabase');
+            authenticatedUser = {
+              id: data.user?.id || email,
+              name: nameRaw,
+              email,
+              provider: 'supabase'
+            };
+            mailStatusText = `📧 Na e-mail ${email} odešla potvrzovací zpráva ze Supabase Auth.`;
+          } else {
+            const res = await fetch(`${baseUrl}/auth/v1/token?grant_type=password`, {
+              method: 'POST',
+              headers: { 'apikey': s.sbKey, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ email, password })
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error_description || data.msg || 'Nesprávný e-mail nebo heslo');
+            const displayName = data.user?.user_metadata?.full_name || email.split('@')[0];
+            authenticatedUser = {
+              id: data.user?.id || email,
+              name: displayName,
+              email,
+              accessToken: data.access_token,
+              provider: 'supabase'
+            };
+            const ejsResult = await sendLoginEmailNotification(displayName, email, 'přihlášení');
+            mailStatusText = ejsResult || `✅ Přihlášení k účtu ${email} proběhlo v pořádku.`;
+          }
+        } else {
+          // 2. Lokální bezpečný účet (SHA-256 hash hesla + volitelně EmailJS notifikace)
+          const users = getLocalUsers();
+          if (currentAuthMode === 'register') {
+            if (users.some(u => u.email === email)) {
+              throw new Error('Účet s tímto e-mailem už existuje. Přepni se na „Přihlásit se“.');
+            }
+            const salt = Math.random().toString(36).slice(2, 10);
+            const passHash = await hashPassword(password, salt);
+            const newUser = { id: `usr_${Date.now()}`, name: nameRaw, email, salt, passHash };
+            users.push(newUser);
+            saveLocalUsers(users);
+            authenticatedUser = { id: newUser.id, name: newUser.name, email: newUser.email, provider: 'local' };
+            const ejsResult = await sendLoginEmailNotification(newUser.name, email, 'registrace a přihlášení');
+            mailStatusText = ejsResult || `✅ Účet pro ${newUser.name} (${email}) byl založen a jsi přihlášený.`;
+          } else {
+            const found = users.find(u => u.email === email);
+            if (!found) throw new Error('Účet s tímto e-mailem nebyl nalezen. Nejdřív si založ účet.');
+            const checkHash = await hashPassword(password, found.salt);
+            if (checkHash !== found.passHash) throw new Error('Zadali jste nesprávné heslo.');
+            authenticatedUser = { id: found.id, name: found.name, email: found.email, provider: 'local' };
+            const ejsResult = await sendLoginEmailNotification(found.name, email, 'přihlášení');
+            mailStatusText = ejsResult || `✅ Vítej zpět, ${found.name}! Přihlášení pro ${email} proběhlo v pořádku.`;
+          }
+        }
+
+        authenticatedUser.mailNote = mailStatusText;
+        localStorage.setItem(SESSION_KEY, JSON.stringify(authenticatedUser));
+
+        // Propíšeme jméno do party a synchronizujeme dnešní výsledek
+        const meta = getPartyMeta();
+        savePartyMeta(authenticatedUser.name, meta.code);
+        const nickInput = document.getElementById('myNickInput');
+        if (nickInput) nickInput.value = authenticatedUser.name;
+
+        updateBadges();
+      syncAccountView();
+        syncAccountView();
+        await publishTodayToParty(true);
+
+        feedback.textContent = mailStatusText;
+        feedback.classList.remove('hidden');
+        document.getElementById('authPassInput').value = '';
+        openAuthModal();
+      } catch (err) {
+        feedback.textContent = '⚠️ ' + err.message;
+        feedback.classList.remove('hidden');
+      } finally {
+        submitBtn.disabled = false;
+        switchAuthMode(currentAuthMode);
+      }
+    }
+
+    function logoutAccount() {
+      localStorage.removeItem(SESSION_KEY);
+      updateBadges();
+      syncAccountView();
+      syncAccountView();
+      openAuthModal();
+    }
+
+    function syncAccountView() {
+      const user = getCurrentUser();
+      const userLabel = document.getElementById('compareLoggedUser');
+      const emailLabel = document.getElementById('compareLoggedEmail');
+      const nickInput = document.getElementById('myNickInput');
+      if (user) {
+        if (userLabel) userLabel.textContent = user.name;
+        if (emailLabel) emailLabel.textContent = user.email;
+        if (nickInput) nickInput.value = user.name;
+      } else {
+        if (userLabel) userLabel.textContent = 'Nepřihlášen (host)';
+        if (emailLabel) emailLabel.textContent = 'Klepni na „Změnit účet“ pro registraci nebo přihlášení';
+      }
+    }
+
+    (async function init() {
+      await openDB();
+      await seedInitialData();
+      if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+      updateBadges();
+      syncAccountView();
+      await renderFavorites();
+      renderDiary();
+    })();
+  </script>
+
+  <!-- Native Mobile Bottom Navigation Bar -->
+  <nav class="bottom-nav">
+    <div class="max-w-lg mx-auto grid grid-cols-4 px-2 py-1.5">
+      <button id="tabBtnDiary" onclick="switchTab('diary')" class="bnav-item active flex flex-col items-center justify-center py-1 text-slate-400">
+        <span class="bnav-pill px-3.5 py-1 rounded-full border border-transparent text-base leading-none">🍽️</span>
+        <span class="text-[10px] font-semibold mt-1">Deník</span>
+      </button>
+      <button id="tabBtnStats" onclick="switchTab('stats')" class="bnav-item flex flex-col items-center justify-center py-1 text-slate-400">
+        <span class="bnav-pill px-3.5 py-1 rounded-full border border-transparent text-base leading-none">📊</span>
+        <span class="text-[10px] font-semibold mt-1">Grafy</span>
+      </button>
+      <button id="tabBtnCompare" onclick="switchTab('compare')" class="bnav-item flex flex-col items-center justify-center py-1 text-slate-400">
+        <span class="bnav-pill px-3.5 py-1 rounded-full border border-transparent text-base leading-none">🤝</span>
+        <span class="text-[10px] font-semibold mt-1">Parta</span>
+      </button>
+      <button id="tabBtnProfile" onclick="openAuthModal()" class="bnav-item flex flex-col items-center justify-center py-1 text-slate-400">
+        <span class="bnav-pill px-3.5 py-1 rounded-full border border-transparent text-base leading-none">👤</span>
+        <span class="text-[10px] font-semibold mt-1" id="bnavAccountLabel">Účet</span>
+      </button>
+    </div>
+  </nav>
+
+</body>
+</html>
